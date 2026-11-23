@@ -7,8 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from .core import AppError, Clip, Cue, Project, Transcript, Work
-from .motion import edited_visuals, motion_jobs, worker_args
+from .core import AppError, Clip, Cue, Project, Transcript, Work, data_directory
+from .motion import GENERATED_DIRECTORY, edited_visuals, motion_jobs, worker_args
 from .visuals import write_visuals
 
 
@@ -201,7 +201,12 @@ def motion_filters(clip: Clip, jobs: list[dict], width: int, height: int, subtit
                 position = f"x=(W-w)/2:y={round(height * .065)}:"
             ratio = job["visual_duration"] / job["asset_duration"]
             offset = job["source_offset"] / 1000
+            length = job["visual_duration"] / 1000
+            fade_in = min(0.32, length / 4)
+            fade_out = min(0.27, length / 4)
             timing = (f"setpts=(PTS-STARTPTS)*{ratio:.6f},fps=30,tpad=stop_mode=clone:stop_duration=0.15,"
+                      f"format=rgba,fade=t=in:st=0:d={fade_in:.3f}:alpha=1,"
+                      f"fade=t=out:st={length - fade_out:.3f}:d={fade_out:.3f}:alpha=1,"
                       f"trim=start={offset:.3f}:duration={end - start:.3f},")
         filters.append(f"[{index}:v]{timing}{geometry},setsar=1,format=rgba,setpts=PTS-STARTPTS+{start:.3f}/TB[motion{index}]")
         filters.append(f"[base{index - 1}][motion{index}]overlay=eof_action=pass:"
@@ -213,7 +218,7 @@ def motion_filters(clip: Clip, jobs: list[dict], width: int, height: int, subtit
 
 
 def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: Work,
-           *, preview=False, label="Eksportowanie klipu") -> None:
+           *, preview=False, preview_width=360, generated_dir: Path | None = None, label="Eksportowanie klipu") -> None:
     duration = clip.end - clip.start
     if not (0 <= clip.start < clip.end <= project.duration) or duration < 100:
         raise AppError("Wybierz fragment o długości co najmniej 0,1 s w obrębie filmu.")
@@ -221,7 +226,7 @@ def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: 
         raise AppError("Nie można znaleźć pliku źródłowego. Wskaż jego nowe położenie.")
     destination = destination.resolve()
     partial = destination.with_name(f".{uuid4().hex}.mp4")
-    width, height = (360, 640) if preview else (1080, 1920)
+    width, height = (preview_width, preview_width * 16 // 9) if preview else (1080, 1920)
     cues = captions_for(clip, project.transcript) if clip.captions or clip.dynamic else []
     subtitles = cues if clip.captions else []
     edit = punch_in(duration, cues, width, height) if clip.dynamic else ""
@@ -233,7 +238,7 @@ def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: 
             visuals = write_visuals(temp / "visuals.ass", clip, ass_time)
             if subtitles:
                 write_subtitles(temp / "clip.ass", subtitles, clip)
-            jobs = motion_jobs(temp, clip, width, height)
+            jobs = motion_jobs(temp, clip, width, height, generated_dir or data_directory() / GENERATED_DIRECTORY)
             generated = [job for job in jobs if not job["asset_duration"]]
             if any(job["asset_duration"] and not Path(job["output"]).is_file() for job in jobs):
                 raise AppError("Brakuje filmowej wstawki w paczce Shortowni.")
@@ -249,7 +254,7 @@ def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: 
             args = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y",
                     "-ss", f"{clip.start / 1000:.3f}", *MOV_INPUT, "-i", project.source,
                     *filters, "-t", f"{duration / 1000:.3f}", "-map", "0:a:0?", "-c:v", "libx264",
-                    "-preset", "ultrafast" if preview else "veryfast", "-crf", "24" if preview else "19",
+                    "-preset", "ultrafast" if preview else "veryfast", "-crf", "21" if preview else "19",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
                     "-map_metadata", "-1", "-progress", "pipe:1", "-nostats", str(partial)]
             with (temp / "ffmpeg.log").open("w+b") as log:
@@ -279,7 +284,8 @@ def safe_stem(text: str) -> str:
     return stem or "Klip"
 
 
-def export_clips(ffmpeg: Path, project: Project, folder: Path, work: Work, *, selected: Clip | None = None) -> list[Path]:
+def export_clips(ffmpeg: Path, project: Project, folder: Path, work: Work, *, selected: Clip | None = None,
+                 generated_dir: Path | None = None) -> list[Path]:
     approved = [selected] if selected is not None else [clip for clip in project.clips if clip.approved]
     output = []
     for index, clip in enumerate(approved, 1):
@@ -297,7 +303,8 @@ def export_clips(ffmpeg: Path, project: Project, folder: Path, work: Work, *, se
             except FileExistsError:
                 number += 1
         try:
-            render(ffmpeg, project, clip, destination, work, label=f"Eksport {index}/{len(approved)} · {clip.title}")
+            render(ffmpeg, project, clip, destination, work, generated_dir=generated_dir,
+                   label=f"Eksport {index}/{len(approved)} · {clip.title}")
         except BaseException:
             destination.unlink(missing_ok=True)
             raise

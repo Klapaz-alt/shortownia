@@ -5,6 +5,12 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $webAssets = Join-Path $PSScriptRoot 'shortownia\web'
     $brollAssets = Join-Path $PSScriptRoot 'shortownia\broll'
+    $cinema = Join-Path $PSScriptRoot 'cinema'
+    $vendor = Join-Path $cinema 'vendor\higgsfield'
+    if (!(Test-Path -LiteralPath (Join-Path $vendor 'node_modules\puppeteer-core'))) {
+        & npm.cmd --prefix $vendor ci --ignore-scripts --no-fund --no-audit
+        if ($LASTEXITCODE -ne 0) { throw 'Nie można zainstalować zależności renderera Higgsfield.' }
+    }
     & $Python -m PyInstaller --noconfirm --onedir --windowed --name Shortownia `
         --specpath build --collect-data faster_whisper --collect-binaries ctranslate2 `
         --collect-binaries onnxruntime --copy-metadata PySide6_Essentials `
@@ -44,6 +50,15 @@ try {
             }
     }
     Copy-Item -LiteralPath $brollAssets -Destination dist/Shortownia/_internal/shortownia -Recurse -Force
+    $cinemaTarget = Join-Path $PWD 'dist\Shortownia\_internal\shortownia\cinema'
+    $vendorTarget = Join-Path $cinemaTarget 'vendor\higgsfield'
+    New-Item -ItemType Directory -Path $vendorTarget -Force | Out-Null
+    foreach ($script in @('render-generated.mjs', 'workstation-scene.mjs')) {
+        Copy-Item -LiteralPath (Join-Path $cinema $script) -Destination $cinemaTarget
+    }
+    foreach ($item in @('src', 'web', 'node_modules', 'LICENSE', 'NOTICE.md', 'package.json', 'package-lock.json')) {
+        Copy-Item -LiteralPath (Join-Path $vendor $item) -Destination $vendorTarget -Recurse
+    }
     Copy-Item -LiteralPath README.md -Destination dist/Shortownia/README.md
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     & $compiler /nologo /target:winexe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll `

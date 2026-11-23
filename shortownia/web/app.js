@@ -82,6 +82,7 @@ function setBusy(value) {
   $('render-preview').hidden = !sourceError || !clip();
   const visualCount = $('visuals').childElementCount;
   $('plan-visuals').disabled = blocked || !clip() || !(project?.has_transcript || (exists && project?.has_audio)) || visualCount >= 4;
+  $('generate-scene').disabled = blocked || !clip() || !exists || !(project?.has_transcript || project?.has_audio);
   $('add-visual').disabled = blocked || !clip() || visualCount >= 4;
   $('preview-visuals').hidden = !visualCount;
   $('preview-visuals').disabled = blocked || !exists;
@@ -312,6 +313,10 @@ function addVisualCard(visual, open = false) {
   const items = [...card.querySelectorAll('[data-visual-item]')];
   card.open = open;
   field('mode').value = visual.mode;
+  if (visual.kind === 'generated') {
+    card.dataset.assetId = visual.asset_id;
+    field('kind').add(new Option('Wygenerowana scena 3D', 'generated'));
+  }
   field('kind').value = visual.kind;
   field('visual-title').value = visual.title;
   field('visual-start').value = time(visual.start, true);
@@ -321,6 +326,7 @@ function addVisualCard(visual, open = false) {
     const kind = field('kind');
     const mode = field('mode');
     const labels = {
+      generated: [],
       hackers: [],
       datacenter: [],
       brain: [],
@@ -349,6 +355,7 @@ function readVisuals() {
     return {
       start: parseTime(value('visual-start')), end: parseTime(value('visual-end')),
       mode: value('mode'), kind: value('kind'), title: value('visual-title'),
+      ...(value('kind') === 'generated' && { asset_id: card.dataset.assetId }),
       items: [...card.querySelectorAll('[data-visual-item]:not([hidden]) input')].map((input) => input.value),
     };
   });
@@ -530,6 +537,7 @@ async function poll() {
         const job = state.job;
         $('status').textContent = job.error || (
           job.kind === 'export' && job.result ? `Eksport zakończony · Pliki: ${job.result.count}` :
+          job.kind === 'generate' && job.result ? 'Przebitka 3D zapisana. Wybierz Podgląd montażu.' :
           job.kind === 'visuals' && job.result ? (job.result.visuals_added
             ? `Dodane animacje: ${job.result.visuals_added}` : 'Brak nowych propozycji animacji dla tego klipu.') :
           typeof job.result?.count === 'number' ? `Nowe propozycje klipów: ${job.result.count}` : job.message);
@@ -539,7 +547,8 @@ async function poll() {
         if (job.kind === 'import') followImport = false;
         if (id && (!project || openImport)) await loadProject(id);
         else if (id && id === project?.id) await loadProject(id, selectedId, { refresh: true });
-        if (job.kind === 'visuals' && job.result?.visuals_added && clip()?.id === job.result.clip_id && renderedPreview) {
+        if ((job.kind === 'generate' || (job.kind === 'visuals' && job.result?.visuals_added)) &&
+            clip()?.id === job.result?.clip_id && renderedPreview) {
           showSource(clip().start);
           showLivePreview();
         }
@@ -639,6 +648,7 @@ $('source-tab').addEventListener('click', () => { if (previewMode) showSource(pl
 $('render-preview').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-visuals').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-edit').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
+$('generate-scene').addEventListener('click', () => action(() => startJob('generate', { id: selectedId })));
 $('plan-visuals').addEventListener('click', () => action(() => startJob('visuals', { id: selectedId })));
 $('add-visual').addEventListener('click', () => action(addManualVisual));
 $('export').addEventListener('click', () => action(() => startJob('export')));

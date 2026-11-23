@@ -3,13 +3,14 @@ from pathlib import Path
 from textwrap import wrap
 
 from .core import AppError, Clip, Visual
-from .motion import scene_kind
+from .motion import ASSET_ID, scene_kind
 
 
 VISUAL_MODES = {"fullscreen": "Pełny ekran", "overlay": "Nakładka"}
 VISUAL_KINDS = {"hackers": "Filmowa wstawka: hakerzy", "datacenter": "Filmowa wstawka: centrum danych",
                 "brain": "Scena mózgu i impulsów", "network": "Scena przepływu w sieci",
                 "headline": "Plansza / liczba", "comparison": "Porównanie", "steps": "Schemat kroków"}
+GENERATED_KIND_LABEL = "Wygenerowana scena 3D"
 MAX_VISUALS = 4
 MAX_VISUAL_TITLE = 56
 MAX_VISUAL_ITEM = 26
@@ -21,14 +22,19 @@ def visual_from_data(data: dict, duration: int) -> Visual:
     if type(start) is not int or type(end) is not int or not 0 <= start < end <= duration or not 700 <= end - start <= 12_000:
         raise AppError("Animacja musi trwać od 0,7 do 12 sekund i mieścić się w nagraniu.")
     mode, kind = data.get("mode"), data.get("kind")
-    if mode not in tuple(VISUAL_MODES) or kind not in tuple(VISUAL_KINDS):
+    if mode not in tuple(VISUAL_MODES) or kind not in (*VISUAL_KINDS, "generated"):
         raise AppError("Wybierz dostępny tryb i rodzaj animacji.")
+    asset_id = ""
+    if kind == "generated":
+        asset_id = data.get("asset_id")
+        if not isinstance(asset_id, str) or not ASSET_ID.fullmatch(asset_id):
+            raise AppError("Wybierz wygenerowaną przebitkę.")
     raw_title, raw_items = data.get("title"), data.get("items")
     if not isinstance(raw_title, str) or not isinstance(raw_items, list) or not all(isinstance(item, str) for item in raw_items):
         raise AppError("Podaj tekst animacji.")
     title = " ".join(raw_title.split())
     items = [" ".join(item.split()) for item in raw_items if item.split()]
-    min_items, max_items = {"hackers": (0, 0), "datacenter": (0, 0), "brain": (0, 0), "network": (0, 0), "headline": (0, 1),
+    min_items, max_items = {"generated": (0, 0), "hackers": (0, 0), "datacenter": (0, 0), "brain": (0, 0), "network": (0, 0), "headline": (0, 1),
                             "comparison": (2, 2), "steps": (2, 3)}[kind]
     if not title or len(title) > MAX_VISUAL_TITLE:
         raise AppError(f"Podaj tytuł animacji do {MAX_VISUAL_TITLE} znaków.")
@@ -36,7 +42,7 @@ def visual_from_data(data: dict, duration: int) -> Visual:
         raise AppError(f"Sprawdź liczbę elementów szablonu i skróć każdy do {MAX_VISUAL_ITEM} znaków.")
     if kind == "comparison" and items[0].casefold() == items[1].casefold():
         raise AppError("Podaj dwie różne wartości do porównania.")
-    return Visual(start, end, mode, kind, title, items)
+    return Visual(start, end, mode, kind, title, items, asset_id)
 
 
 def validate_visuals(data: list, duration: int) -> list[Visual]:

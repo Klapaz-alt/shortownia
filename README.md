@@ -20,7 +20,11 @@ Ruchome ilustracje mózgu i przepływu w sieci renderuje lokalnie [Manim Communi
 
 Szablon **Filmowa wstawka: hakerzy** to czterosekundowa scena 3D pokazywana na pełnym ekranie lub jako nakładka. Shortownia proponuje ją przy wypowiedziach o cyberatakach. Źródła sceny oraz przypięty renderer Higgsfield Video Engineer znajdują się w katalogu [cinema](cinema/README.md).
 
+Filmowe przebitki płynnie przechodzą między nagraniem a animacją. Podgląd montażu ma rozdzielczość 540 × 960.
+
 W **Edycji klipu** możesz włączyć **Dynamiczny montaż** i kliknąć **Podgląd montażu**. Ten tryb dodaje cięcia na zbliżenia przy zmianach wypowiedzi i pełnoekranową przebitkę, jeśli transkrypcja pasuje do sceny z biblioteki. Rozpoznany stary schemat przesyłu danych do AI zamienia się na filmową przebitkę z centrum danych również w zapisanym klipie. Ustawienie i odświeżenie podglądu dotyczą wybranego klipu.
+
+W **Edycja klipu → Montaż klipu** wybierz **Generuj przebitkę 3D**. Lokalny Qwen czyta wypowiedź wybranego klipu i wskazuje moment, scenerię oraz ruch kamery. Higgsfield renderuje ujęcie na komputerze. W **Animacjach klipu** możesz zmienić czas i przełączyć między pełnym ekranem a nakładką. Ponowne generowanie zastępuje poprzednią wygenerowaną scenę. Do renderowania potrzebne są Node.js 22.12 lub nowszy oraz Edge lub Chrome z działającym WebGPU. Pierwsze użycie może pobrać modele Shortowni, a gotowe przebitki są zapisywane lokalnie w `generated-scenes`.
 
 Projekty i modele trafiają domyślnie do `%LOCALAPPDATA%\Shortownia`. Zarządzane pliki źródłowe trafiają do podfolderu `Długie nagrania`, a klipy do podfolderu `exports`. Gdy dodajesz plik z dysku w wersji desktopowej, projekt zachowuje ścieżkę do oryginału.
 

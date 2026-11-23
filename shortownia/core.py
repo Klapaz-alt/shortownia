@@ -64,6 +64,7 @@ class Visual:
     kind: str
     title: str
     items: list[str] = field(default_factory=list)
+    asset_id: str = ""
 
 
 @dataclass

@@ -19,7 +19,9 @@ from .ai import analyze, plan_visuals
 from .assets import Assets
 from .cloudflare import Cloudflare
 from .core import AppError, Cancelled, Clip, Library, Work, data_directory
+from .generation import generate_scene
 from .media import CAPTION_STYLES, caption_groups, captions_for, export_clips, inspect_video, render
+from .motion import GENERATED_DIRECTORY
 from .visuals import validate_visuals
 
 
@@ -311,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
                                                       commit_guard=app.guard, cloudflare=provider)
                         return result
                     app.start("import", "", import_link)
-                elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/(clips|save|analyze|visuals|preview|export)", route):
+                elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/(clips|save|analyze|visuals|generate|preview|export)", route):
                     action = match[2]
                     if action not in ("clips", "save"):
                         app.idle()
@@ -349,14 +351,20 @@ class Handler(BaseHTTPRequestHandler):
                             "visuals_added": plan_visuals(app.assets, app.library, project, clip, work,
                                                           commit_guard=app.guard), "clip_id": clip.id,
                         })
+                    elif action == "generate":
+                        clip = self.clip(project, data.get("id"))
+                        def generate(work):
+                            generate_scene(app.assets, app.library, project, clip, work, commit_guard=app.guard)
+                            return {"clip_id": clip.id}
+                        app.start("generate", project.id, generate)
                     elif action == "preview":
                         clip = self.clip(project, data.get("id"))
                         def preview(work):
                             app.assets.ensure_media(work)
                             key = uuid4().hex + ".mp4"
                             target = Path(app.temp.name) / key
-                            render(app.assets.ffmpeg, project, clip, target, work, preview=True,
-                                   label="Tworzenie pionowego podglądu")
+                            render(app.assets.ffmpeg, project, clip, target, work, preview=True, preview_width=540,
+                                   generated_dir=app.root / GENERATED_DIRECTORY, label="Tworzenie pionowego podglądu")
                             app.previews[key] = target
                             return {"url": "/media/preview/" + key, "clip_id": clip.id}
                         app.start("preview", project.id, preview)
@@ -368,7 +376,8 @@ class Handler(BaseHTTPRequestHandler):
                             app.assets.ensure_media(work)
                             folder = app.root / "exports" / project.id
                             folder.mkdir(parents=True, exist_ok=True)
-                            outputs = export_clips(app.assets.ffmpeg, project, folder, work, selected=selected)
+                            outputs = export_clips(app.assets.ffmpeg, project, folder, work, selected=selected,
+                                                   generated_dir=app.root / GENERATED_DIRECTORY)
                             return {"count": len(outputs)}
                         app.start("export", project.id, export)
                 else:

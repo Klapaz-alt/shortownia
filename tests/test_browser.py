@@ -107,6 +107,41 @@ class BrowserTests(unittest.TestCase):
             self.app.thread.join(5)
             self.assertEqual(export.call_args.kwargs["selected"], clip)
 
+    def test_generated_scene_persists_for_selected_clip_and_can_change_mode(self):
+        clip, other = self.project.clips[0], Clip("Drugi klip", 0, 8000)
+        self.project.clips.append(other)
+        self.project.transcript = Transcript("pl", [Cue(500, 3100, "Pracują przy komputerach.")], [])
+        self.app.library.save_project(self.project)
+        self.app.library.save_clips(self.project)
+        headers = {"X-Shortownia-Token": self.app.token}
+        route = f"/api/project/{self.project.id}"
+        plan = dict(cue=1, title="Komputery", theme="workstation", palette="cyan", camera="track",
+                    mode="fullscreen", variant=3)
+
+        def render(_assets, _work, _plan, staging, _runtime):
+            asset = staging / "scene.mp4"
+            asset.write_bytes(b"rendered scene")
+            return asset
+
+        with patch.object(self.app.assets, "ensure_media"), patch("shortownia.generation.renderer"), \
+             patch("shortownia.generation.ask_local_model", return_value=plan), \
+             patch("shortownia.generation.render_scene", side_effect=render):
+            status, _, body = self.request("POST", route + "/generate", json.dumps({"id": clip.id}), headers)
+            self.assertEqual(status, 202, body)
+            self.app.thread.join(5)
+        self.assertFalse(self.app.job["error"])
+        saved, untouched = self.app.library.load(self.project.id).clips
+        self.assertEqual(untouched, other)
+        self.assertTrue(saved.dynamic)
+        visual, = saved.visuals
+        self.assertEqual((visual.start, visual.end, visual.kind), (500, 3500, "generated"))
+        self.assertTrue((self.app.root / "generated-scenes" / f"{visual.asset_id}.mp4").is_file())
+        payload = {**vars(saved), "visuals": [{**vars(visual), "mode": "overlay"}]}
+        status, _, body = self.request("POST", route + "/save", json.dumps(payload), headers)
+        self.assertEqual(status, 200, body)
+        resaved = self.app.library.load(self.project.id).clips[0].visuals[0]
+        self.assertEqual((resaved.mode, resaved.asset_id), ("overlay", visual.asset_id))
+
     def test_animation_planning_runs_only_for_the_selected_clip(self):
         clip = self.project.clips[0]
         other = Clip("Druga propozycja", 0, 7000)

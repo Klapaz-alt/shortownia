@@ -236,7 +236,15 @@ class MediaTests(unittest.TestCase):
         render(self.assets.ffmpeg, project, clip, output, Work(), preview=True)
         area = "100:100:140:260"
         self.assertNotEqual(self.frame_bytes(output, area, "0.12"), self.frame_bytes(output, area, "0.74"))
-        self.assertLess(self.frame_bytes(output, "2:2:65:370", "0.35")[0], 150)
+        below = "2:2:65:370"
+        entry = self.frame_bytes(output, below, "0")[0]
+        blended = self.frame_bytes(output, below, "0.1")[0]
+        cinematic = self.frame_bytes(output, below, "0.35")[0]
+        returning = self.frame_bytes(output, below, "0.81")[0]
+        self.assertGreater(entry, 220)
+        self.assertLess(cinematic, 150)
+        self.assertTrue(cinematic < blended < entry)
+        self.assertTrue(cinematic < returning < entry)
         self.assertGreater(self.frame_bytes(output, "2:2:65:370", "1.3")[0], 220)
         self.assertLess(self.frame_bytes(output, "2:2:65:150", "1.3")[0], 150)
         video, audio = self.info(output)

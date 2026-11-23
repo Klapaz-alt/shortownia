@@ -21,9 +21,11 @@ from PySide6.QtWidgets import (
 from .ai import analyze, plan_visuals
 from .assets import Assets
 from .core import AppError, Cancelled, Clip, Library, Project, Visual, Work, clock, data_directory
+from .generation import generate_scene
 from .media import captions_for, export_clips, inspect_video, render
+from .motion import GENERATED_DIRECTORY
 from .style import STYLE
-from .visuals import MAX_VISUAL_ITEM, MAX_VISUAL_TITLE, MAX_VISUALS, VISUAL_KINDS, VISUAL_MODES, validate_visuals
+from .visuals import GENERATED_KIND_LABEL, MAX_VISUAL_ITEM, MAX_VISUAL_TITLE, MAX_VISUALS, VISUAL_KINDS, VISUAL_MODES, validate_visuals
 
 
 def precise_time(ms: int) -> str:
@@ -304,6 +306,8 @@ class Window(QMainWindow):
         self.dynamic = QCheckBox("Dynamiczny montaż")
         self.dynamic.toggled.connect(self.save_settings)
         editor.addWidget(self.dynamic)
+        self.generate_button = button("Generuj przebitkę 3D", self.start_generation)
+        editor.addWidget(self.generate_button)
 
         editor.addWidget(label("Animacje klipu", "section"))
         visual_actions = QHBoxLayout()
@@ -447,6 +451,7 @@ class Window(QMainWindow):
                                       (self.project.has_audio and Path(self.project.source).is_file()))
         self.add_visual_button.setEnabled(can_add)
         self.plan_visuals_button.setEnabled(bool(can_add and has_speech))
+        self.generate_button.setEnabled(bool(self.clip and has_speech and not self.task))
 
     def refresh_visuals(self):
         self.visuals.clear()
@@ -663,6 +668,14 @@ class Window(QMainWindow):
         self.start_task("Przygotowywanie animacji", lambda work: plan_visuals(self.assets, self.library, project, clip, work),
                         complete, after=lambda: self.load_project(project.id, clip.id))
 
+    def start_generation(self):
+        project = self.library.load(self.project.id)
+        clip = next(item for item in project.clips if item.id == self.clip.id)
+        self.start_task("Przygotowywanie przebitki 3D",
+                        lambda work: generate_scene(self.assets, self.library, project, clip, work),
+                        lambda _: self.status.setText("Przebitka 3D zapisana. Wybierz Pionowy podgląd."),
+                        after=lambda: self.load_project(project.id, clip.id))
+
     def remove_visual(self):
         index = self.visuals.currentIndex()
         if index >= 0:
@@ -691,7 +704,8 @@ class Window(QMainWindow):
         dialog.setWindowTitle("Animacja klipu")
         form = QFormLayout(dialog)
         mode, kind = QComboBox(), QComboBox()
-        for combo, choices, value in ((mode, VISUAL_MODES, visual.mode), (kind, VISUAL_KINDS, visual.kind)):
+        kinds = {**VISUAL_KINDS, "generated": GENERATED_KIND_LABEL} if visual.asset_id else VISUAL_KINDS
+        for combo, choices, value in ((mode, VISUAL_MODES, visual.mode), (kind, kinds, visual.kind)):
             for key, name in choices.items():
                 combo.addItem(name, key)
             combo.setCurrentIndex(combo.findData(value))
@@ -711,7 +725,7 @@ class Window(QMainWindow):
             form.addRow(f"Element {position + 1}", field)
 
         def update_items():
-            count = {"hackers": 0, "datacenter": 0, "brain": 0, "network": 0, "headline": 1, "comparison": 2, "steps": 3}[kind.currentData()]
+            count = {"headline": 1, "comparison": 2, "steps": 3}.get(kind.currentData(), 0)
             for position, field in enumerate(items):
                 form.setRowVisible(field, position < count)
 
@@ -726,7 +740,7 @@ class Window(QMainWindow):
             try:
                 proposed = [asdict(item) for position, item in enumerate(clip.visuals) if position != index]
                 proposed.append({"start": parse_time(start.text()), "end": parse_time(end.text()), "mode": mode.currentData(),
-                                 "kind": kind.currentData(), "title": title.text(),
+                                 "kind": kind.currentData(), "title": title.text(), "asset_id": visual.asset_id,
                                  "items": [field.text() for field in items if not field.isHidden()]})
                 clip.visuals = validate_visuals(proposed, self.project.duration)
             except AppError as error:
@@ -753,7 +767,8 @@ class Window(QMainWindow):
 
         def operation(work):
             self.assets.ensure_media(work)
-            render(self.assets.ffmpeg, project, clip, target, work, preview=True, label="Renderowanie podglądu")
+            render(self.assets.ffmpeg, project, clip, target, work, preview=True, preview_width=540,
+                   generated_dir=self.assets.root / GENERATED_DIRECTORY, label="Renderowanie podglądu")
             return target
 
         self.start_task("Przygotowywanie podglądu", operation, self.show_preview)
@@ -860,7 +875,8 @@ class Window(QMainWindow):
 
         def operation(work):
             self.assets.ensure_media(work)
-            return export_clips(self.assets.ffmpeg, project, Path(folder), work)
+            return export_clips(self.assets.ffmpeg, project, Path(folder), work,
+                                generated_dir=self.assets.root / GENERATED_DIRECTORY)
 
         def complete(paths):
             self.status.setText(f"Wyeksportowano klipy: {len(paths)} · {folder}")
