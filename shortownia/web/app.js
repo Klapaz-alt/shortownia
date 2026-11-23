@@ -320,6 +320,7 @@ function addVisualCard(visual, open = false) {
     const kind = field('kind');
     const mode = field('mode');
     const labels = {
+      hackers: [],
       brain: [],
       network: [],
       headline: ['Liczba lub hasło (opcjonalne)'],

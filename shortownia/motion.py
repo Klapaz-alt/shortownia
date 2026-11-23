@@ -8,11 +8,22 @@ from pathlib import Path
 
 from .core import Clip, Visual
 
+HACKER = re.compile(r"\b(?:haker\w*|hacker\w*|hakuj\w*|hack(?:ing|ed)?)\b", re.I)
+CYBER_ATTACK = re.compile(r"\b(?:cyberatak\w*|cyber[ -]?attack\w*)\b", re.I)
+ATTACK = re.compile(r"\b(?:atak\w*|attack\w*|włama\w*|breach\w*)\b", re.I)
+BROLL_DIR = Path(__file__).resolve().with_name("broll")
+
+
+def cyberattack_topic(text: str) -> bool:
+    return bool(CYBER_ATTACK.search(text) or (HACKER.search(text) and ATTACK.search(text)))
+
 
 def scene_kind(visual: Visual) -> str | None:
-    if visual.kind in ("brain", "network"):
+    if visual.kind in ("brain", "network", "hackers"):
         return visual.kind
     text = " ".join([visual.title, *visual.items]).casefold()
+    if cyberattack_topic(text):
+        return "hackers"
     if re.search(r"\b(mózg\w*|neuron\w*|brain|neurons?)\b", text):
         return "brain"
     if visual.kind == "steps":
@@ -32,7 +43,8 @@ def motion_jobs(folder: Path, clip: Clip, width: int, height: int) -> list[dict]
                 "width": min(width, 540), "height": min(height, 960),
                 "disruption": bool(re.search(r"uszkodz|zaburze|uraz|damage|injur", " ".join(
                     [visual.title, *visual.items]).casefold())),
-                "output": str(folder / f"motion-{len(jobs)}.mov"),
+                "output": str(BROLL_DIR / "hackers.mp4" if kind == "hackers" else folder / f"motion-{len(jobs)}.mov"),
+                "asset_duration": 4000 if kind == "hackers" else 0, "visual_duration": visual.end - visual.start,
             })
     return jobs
 

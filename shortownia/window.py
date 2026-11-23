@@ -705,7 +705,7 @@ class Window(QMainWindow):
             form.addRow(f"Element {position + 1}", field)
 
         def update_items():
-            count = {"brain": 0, "network": 0, "headline": 1, "comparison": 2, "steps": 3}[kind.currentData()]
+            count = {"hackers": 0, "brain": 0, "network": 0, "headline": 1, "comparison": 2, "steps": 3}[kind.currentData()]
             for position, field in enumerate(items):
                 form.setRowVisible(field, position < count)
 

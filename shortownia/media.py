@@ -166,9 +166,22 @@ def motion_filters(clip: Clip, jobs: list[dict], width: int, height: int, subtit
     filters = [f"[0:V:0]{video_filter(clip, width, height, False, visuals)}[base0]"]
     for index, job in enumerate(jobs, 1):
         start, end = job["start"] / 1000, job["end"] / 1000
-        filters.append(f"[{index}:v]scale={width}:{height},setsar=1,format=rgba,setpts=PTS-STARTPTS+{start:.3f}/TB[motion{index}]")
+        geometry = f"scale={width}:{height}"
+        position = ""
+        timing = ""
+        if job["asset_duration"]:
+            if job["mode"] == "overlay":
+                window_width, window_height = round(width * .88 / 2) * 2, round(height * .32 / 2) * 2
+                geometry = (f"scale={window_width}:{window_height}:force_original_aspect_ratio=increase,"
+                            f"crop={window_width}:{window_height}")
+                position = f"x=(W-w)/2:y={round(height * .065)}:"
+            ratio = job["visual_duration"] / job["asset_duration"]
+            offset = job["source_offset"] / 1000
+            timing = (f"setpts=(PTS-STARTPTS)*{ratio:.6f},fps=30,tpad=stop_mode=clone:stop_duration=0.15,"
+                      f"trim=start={offset:.3f}:duration={end - start:.3f},")
+        filters.append(f"[{index}:v]{timing}{geometry},setsar=1,format=rgba,setpts=PTS-STARTPTS+{start:.3f}/TB[motion{index}]")
         filters.append(f"[base{index - 1}][motion{index}]overlay=eof_action=pass:"
-                       f"enable='gte(t,{start:.3f})*lt(t,{end:.3f})'[base{index}]")
+                       f"{position}enable='gte(t,{start:.3f})*lt(t,{end:.3f})'[base{index}]")
     output = "ass=clip.ass" if subtitles else "null"
     filters.append(f"[base{len(jobs)}]{output}[out]")
     inputs = [arg for job in jobs for arg in ("-i", job["output"])]
@@ -194,11 +207,15 @@ def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: 
             if subtitles:
                 write_subtitles(temp / "clip.ass", subtitles, clip)
             jobs = motion_jobs(temp, clip, width, height)
-            if jobs:
+            generated = [job for job in jobs if not job["asset_duration"]]
+            if any(job["asset_duration"] and not Path(job["output"]).is_file() for job in jobs):
+                raise AppError("Brakuje filmowej wstawki w paczce Shortowni.")
+            if generated:
                 work.report("Renderowanie ruchomych ilustracji w Manim")
                 manifest = temp / "motion.json"
-                manifest.write_text(json.dumps(jobs, ensure_ascii=False), encoding="utf-8")
+                manifest.write_text(json.dumps(generated, ensure_ascii=False), encoding="utf-8")
                 capture(work, worker_args(manifest), "Nie udało się wyrenderować ruchomej sceny.", temp)
+            if jobs:
                 filters = motion_filters(clip, jobs, width, height, bool(subtitles), visuals)
             else:
                 filters = ["-map", "0:V:0", "-vf", video_filter(clip, width, height, bool(subtitles), visuals)]

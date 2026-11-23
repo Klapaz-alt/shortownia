@@ -4,6 +4,7 @@ $ErrorActionPreference = "Stop"
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $webAssets = Join-Path $PSScriptRoot 'shortownia\web'
+    $brollAssets = Join-Path $PSScriptRoot 'shortownia\broll'
     & $Python -m PyInstaller --noconfirm --onedir --windowed --name Shortownia `
         --specpath build --collect-data faster_whisper --collect-binaries ctranslate2 `
         --collect-binaries onnxruntime --copy-metadata PySide6_Essentials `
@@ -42,6 +43,7 @@ try {
                 Copy-Item -LiteralPath $_.FullName -Destination $target -Force
             }
     }
+    Copy-Item -LiteralPath $brollAssets -Destination dist/Shortownia/_internal/shortownia -Recurse -Force
     Copy-Item -LiteralPath README.md -Destination dist/Shortownia/README.md
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     & $compiler /nologo /target:winexe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll `

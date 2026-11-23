@@ -10,9 +10,9 @@ Z katalogu repozytorium:
 
 ```powershell
 npm --prefix cinema/vendor/higgsfield ci --ignore-scripts
-node cinema/render-hackers.mjs cinema/vendor/higgsfield .work/hackers-frames 48 14 432
+node cinema/render-hackers.mjs cinema/vendor/higgsfield .work/hackers-frames 48 3 288
 New-Item -ItemType Directory -Path shortownia/broll -Force
-ffmpeg -y -framerate 12 -i .work/hackers-frames/frame-%04d.png -vf fps=24 -c:v libx264 -crf 19 -pix_fmt yuv420p -an -movflags +faststart shortownia/broll/hackers.mp4
+ffmpeg -y -framerate 12 -i .work/hackers-frames/frame-%04d.png -vf "crop=256:454,scale=432:768:flags=lanczos,eq=gamma=1.08:saturation=1.06,fps=24" -c:v libx264 -crf 19 -pix_fmt yuv420p -an -movflags +faststart shortownia/broll/hackers.mp4
 ```
 
 Repozytorium przechowuje gotowe czterosekundowe ujęcie bez dźwięku. Dzięki temu podgląd i eksport Shortowni korzystają z FFmpeg, bez ponownego uruchamiania WebGPU. Manim pozostaje używany do schematów objaśniających.

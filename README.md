@@ -18,6 +18,8 @@ Rozpakuj `Shortownia-Windows-x64.zip` i uruchom `Shortownia.exe` z rozpakowanego
 
 Ruchome ilustracje mózgu i przepływu w sieci renderuje lokalnie [Manim Community](https://github.com/ManimCommunity/manim). W sekcji **Animacje klipu** możesz wybrać ten sam szablon ręcznie i obejrzeć go w **Podglądzie animacji**.
 
+Szablon **Filmowa wstawka: hakerzy** to czterosekundowa scena 3D pokazywana na pełnym ekranie lub jako nakładka. Shortownia proponuje ją przy wypowiedziach o cyberatakach. Źródła sceny oraz przypięty renderer Higgsfield Video Engineer znajdują się w katalogu [cinema](cinema/README.md).
+
 Projekty i modele trafiają domyślnie do `%LOCALAPPDATA%\Shortownia`. Zarządzane pliki źródłowe trafiają do podfolderu `Długie nagrania`, a klipy do podfolderu `exports`. Gdy dodajesz plik z dysku w wersji desktopowej, projekt zachowuje ścieżkę do oryginału.
 
 ## Uruchomienie ze źródeł i budowanie

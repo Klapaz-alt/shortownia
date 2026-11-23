@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from shortownia.ai import analyze, chosen_clips, fallback_visuals, overlaps, proposed_visuals, sections, shortlist
+from shortownia.ai import analyze, chosen_clips, cinematic_proposals, fallback_visuals, overlaps, proposed_visuals, sections, shortlist
 from shortownia.assets import Assets, https_url
 from shortownia.core import AppError, Cancelled, Clip, Cue, Library, Project, Transcript, Visual, Work
 from shortownia.media import captions_for, capture, export_clips, inspect_video, render
@@ -101,6 +101,18 @@ class ProjectTests(unittest.TestCase):
                 child.wait(timeout=5)
                 cancel.join()
         self.assertIsNotNone(child.returncode)
+
+    def test_cinematic_proposal_requires_a_cyberattack_in_the_selected_clip(self):
+        clip = Clip("Rozmowa", 10_000, 22_000)
+        transcript = Transcript("pl", [
+            Cue(10_500, 12_200, "Mówili o ataku"),
+            Cue(12_300, 14_700, "hakerów na meksykański rząd."),
+            Cue(15_500, 17_500, "Inny temat to włamanie do mieszkania."),
+        ], [])
+        visual, = cinematic_proposals(captions_for(clip, transcript), clip)
+        self.assertEqual((visual.start, visual.end, visual.kind, visual.mode), (10_500, 14_700, "hackers", "fullscreen"))
+        outside = Clip("Inny temat", 15_500, 22_000)
+        self.assertEqual(cinematic_proposals(captions_for(outside, transcript), outside), [])
 
     def test_direct_links_require_https_without_embedded_credentials(self):
         self.assertEqual(https_url("https://example.org/video.mp4").hostname, "example.org")
@@ -201,6 +213,22 @@ class MediaTests(unittest.TestCase):
         area = "220:110:70:25"
         self.assertNotEqual(self.frame_bytes(output, area, "1.12"), self.frame_bytes(output, area, "1.55"))
         self.assertGreater(self.frame_bytes(output, high, "1.77")[0], 220)
+        video, audio = self.info(output)
+        self.assertAlmostEqual(float(video["duration"]), float(audio["duration"]), delta=0.04)
+
+    def test_film_cutaway_inserts_actual_motion_without_replacing_audio(self):
+        project = inspect_video(self.assets.ffprobe, self.create_video("mp4"), Work())
+        clip = Clip("Atak hakerów", 0, 1900, horizontal=0, captions=False, visuals=[
+            Visual(0, 900, "fullscreen", "hackers", "Atak hakerów"),
+            Visual(1000, 1750, "overlay", "hackers", "Atak hakerów"),
+        ])
+        output = self.root / "film-cutaway.mp4"
+        render(self.assets.ffmpeg, project, clip, output, Work(), preview=True)
+        area = "100:100:140:260"
+        self.assertNotEqual(self.frame_bytes(output, area, "0.12"), self.frame_bytes(output, area, "0.74"))
+        self.assertLess(self.frame_bytes(output, "2:2:65:370", "0.35")[0], 150)
+        self.assertGreater(self.frame_bytes(output, "2:2:65:370", "1.3")[0], 220)
+        self.assertLess(self.frame_bytes(output, "2:2:65:150", "1.3")[0], 150)
         video, audio = self.info(output)
         self.assertAlmostEqual(float(video["duration"]), float(audio["duration"]), delta=0.04)
 

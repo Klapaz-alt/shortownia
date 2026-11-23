@@ -17,6 +17,7 @@ from .assets import Assets
 from .cloudflare import Cloudflare
 from .core import AppError, Clip, Cue, Library, Project, Transcript, Visual, Work
 from .media import MOV_INPUT, captions_for, capture
+from .motion import cyberattack_topic
 from .visuals import MAX_VISUAL_ITEM, MAX_VISUAL_TITLE, MAX_VISUALS, VISUAL_KINDS, VISUAL_MODES, visual_from_data
 from .workload import worker_threads
 
@@ -79,6 +80,7 @@ Wybierz first i last jako ID pierwszego i ostatniego wiersza opisujących ten sa
 Animacje nie mogą zachodzić na siebie. Pomijaj ogólniki, powitania i momenty, które nie zyskują na ilustracji.
 Tryby: overlay to krótka informacja nad rozmówcą, fullscreen to plansza zastępująca obraz podczas wyjaśnienia.
 Jeśli masz dwa różne warte zilustrowania momenty, rozważ użycie obu trybów.
+Kiedy rozmówca opisuje atak hakerów lub cyberatak, wybierz hackers i fullscreen. To filmowa scena przedstawiająca fikcyjne postacie przy komputerach. Podaj pustą listę items.
 Preferuj ruchomą scenę dla wypowiedzi, które opisują proces. brain pokazuje ruch impulsów w mózgu i pasuje do rozmów o mózgu lub neuronach.
 network przedstawia poruszające się impulsy oraz połączenia, gdy rozmówca opisuje przesył, zależności lub powiązane części systemu.
 Dla brain i network zwróć pustą listę items. Podaj konkretny tytuł opisujący mechanizm. Wzmiankę o uszkodzeniu zachowaj w tytule, jeśli pada w wypowiedzi.
@@ -401,10 +403,28 @@ def proposed_visuals(data: dict, rows, clip: Clip) -> list[Visual]:
         except AppError:
             continue
         spoken = " ".join(cue.text for cue in segment)
+        if visual.kind == "hackers" and not cyberattack_topic(spoken):
+            continue
         # Keep numerical claims anchored to the selected words. Diagrams can still paraphrase the wording.
         if spoken_numbers(" ".join([visual.title, *visual.items])) <= spoken_numbers(spoken):
             visuals.append(visual)
     return sorted(visuals, key=lambda visual: visual.start)
+
+
+def cinematic_proposals(rows, clip: Clip) -> list[Visual]:
+    for index, row in enumerate(rows):
+        last = row
+        if not cyberattack_topic(row.text) and index + 1 < len(rows):
+            following = rows[index + 1]
+            if following.start - row.end <= 1200 and following.end - row.start <= 6500:
+                last = following
+        spoken = row.text if last is row else f"{row.text} {last.text}"
+        if cyberattack_topic(spoken):
+            end = min(clip.end - clip.start, max(row.start + 3200, min(last.end, row.start + 4500)))
+            if end - row.start >= 700:
+                title = "Atak hakerów" if re.search(r"\b(?:haker\w*|cyberatak\w*|włama\w*)\b", spoken, re.I) else "Cyberattack"
+                return [Visual(clip.start + row.start, clip.start + end, "fullscreen", "hackers", title)]
+    return []
 
 
 def fallback_visuals(rows, clip: Clip) -> list[Visual]:
@@ -460,7 +480,7 @@ def plan_visuals(assets: Assets, library: Library, project: Project, clip: Clip,
                            content="Wypowiedzi [id, tekst]:\n" + json.dumps(lines, ensure_ascii=False),
                            schema=VISUAL_SCHEMA, max_tokens=520, label="Dobieranie animacji z transkrypcji",
                            failure="Model AI przerwał dobór animacji. Możesz ponowić analizę.")
-    proposals = [*proposed_visuals(data, sample, clip), *fallback_visuals(rows, clip)]
+    proposals = [*cinematic_proposals(rows, clip), *proposed_visuals(data, sample, clip), *fallback_visuals(rows, clip)]
     with commit_guard if commit_guard is not None else nullcontext():
         work.check()
         current = library.load(project.id)

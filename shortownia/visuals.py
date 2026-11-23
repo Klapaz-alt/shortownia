@@ -7,7 +7,7 @@ from .motion import scene_kind
 
 
 VISUAL_MODES = {"fullscreen": "Pełny ekran", "overlay": "Nakładka"}
-VISUAL_KINDS = {"brain": "Scena mózgu i impulsów", "network": "Scena przepływu w sieci",
+VISUAL_KINDS = {"hackers": "Filmowa wstawka: hakerzy", "brain": "Scena mózgu i impulsów", "network": "Scena przepływu w sieci",
                 "headline": "Plansza / liczba", "comparison": "Porównanie", "steps": "Schemat kroków"}
 MAX_VISUALS = 4
 MAX_VISUAL_TITLE = 56
@@ -27,7 +27,7 @@ def visual_from_data(data: dict, duration: int) -> Visual:
         raise AppError("Podaj tekst animacji.")
     title = " ".join(raw_title.split())
     items = [" ".join(item.split()) for item in raw_items if item.split()]
-    min_items, max_items = {"brain": (0, 0), "network": (0, 0), "headline": (0, 1),
+    min_items, max_items = {"hackers": (0, 0), "brain": (0, 0), "network": (0, 0), "headline": (0, 1),
                             "comparison": (2, 2), "steps": (2, 3)}[kind]
     if not title or len(title) > MAX_VISUAL_TITLE:
         raise AppError(f"Podaj tytuł animacji do {MAX_VISUAL_TITLE} znaków.")

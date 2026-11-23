@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { access, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -120,9 +120,12 @@ function makeScene(frame) {
 const tracer = await PathTracer.launch();
 try {
   console.log('Higgsfield WebGPU adapter:', tracer.adapter);
-  const frames = Array.from({ length: total }, (_, index) => index);
-  await tracer.renderSequence(frames, makeScene, (index) =>
-    path.join(output, `frame-${String(index).padStart(4, '0')}.png`), { maxSeconds: 5 });
+  const filename = (index) => path.join(output, `frame-${String(index).padStart(4, '0')}.png`);
+  const frames = [];
+  for (let index = 0; index < total; index++) {
+    try { await access(filename(index)); } catch { frames.push(index); }
+  }
+  await tracer.renderSequence(frames, makeScene, filename, { maxSeconds: 3 });
 } finally {
   await tracer.close();
 }
