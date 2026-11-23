@@ -16,3 +16,7 @@ ffmpeg -y -framerate 12 -i .work/hackers-frames/frame-%04d.png -vf "crop=256:454
 ```
 
 Repozytorium przechowuje gotowe czterosekundowe ujęcie bez dźwięku. Dzięki temu podgląd i eksport Shortowni korzystają z FFmpeg, bez ponownego uruchamiania WebGPU. Manim pozostaje używany do schematów objaśniających.
+
+## Skille Codex
+
+Reguły montażu i skille na licencji MIT są w `AGENTS.md` oraz `.agents/skills`. Plik `skills-lock.json` przypina źródła skilli z GitHub. W lokalnym lub chmurowym checkoutcie uruchom `npx skills experimental_install --agent codex --frozen-lockfile`, aby uzupełnić skille Remotion bezpośrednio z ich repozytorium.

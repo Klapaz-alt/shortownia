@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Motion Video"
+  short_description: "Turn projects into videos with an editable Studio"
+  default_prompt: "Use $project-motion-video to inspect this project, ask me about the creative brief, and produce a motion graphics video with an editable Remotion Studio."

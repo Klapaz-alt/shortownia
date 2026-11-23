@@ -16,3 +16,5 @@ __pycache__/
 *.webm
 shorty/*.lnk
 node_modules/
+/.agents/skills/remotion-*/
+!/.agents/skills/remotion-programmatic-video/
