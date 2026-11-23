@@ -429,6 +429,9 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(title, str):
             raise AppError("Podaj tytuł klipu.")
         visuals = validate_visuals(data["visuals"], duration) if "visuals" in data else clip.visuals
+        dynamic = data.get("dynamic", clip.dynamic)
+        if type(dynamic) is not bool:
+            raise AppError("Nieprawidłowy tryb montażu.")
         clip.start, clip.end = start, end
         clip.title = title.strip()[:100] or "Klip"
         clip.framing, clip.horizontal = data["framing"], horizontal
@@ -436,6 +439,7 @@ class Handler(BaseHTTPRequestHandler):
         clip.caption_style = style
         clip.caption_x, clip.caption_y = caption_x, caption_y
         clip.visuals = visuals
+        clip.dynamic = dynamic
 
     def upload(self):
         app = self.server.app

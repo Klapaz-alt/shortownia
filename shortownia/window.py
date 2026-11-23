@@ -301,6 +301,9 @@ class Window(QMainWindow):
         self.horizontal.setAccessibleName("Przesunięcie kadru w poziomie")
         self.horizontal.valueChanged.connect(self.save_settings)
         editor.addWidget(self.horizontal)
+        self.dynamic = QCheckBox("Dynamiczny montaż")
+        self.dynamic.toggled.connect(self.save_settings)
+        editor.addWidget(self.dynamic)
 
         editor.addWidget(label("Animacje klipu", "section"))
         visual_actions = QHBoxLayout()
@@ -483,6 +486,7 @@ class Window(QMainWindow):
         self.horizontal.setVisible(clip.framing == "crop")
         self.refresh_visuals()
         self.caption_toggle.setChecked(clip.captions)
+        self.dynamic.setChecked(clip.dynamic)
         self.approved.setChecked(clip.approved)
         self.fill_captions()
         self.loading = False
@@ -527,10 +531,12 @@ class Window(QMainWindow):
         framing, horizontal, captions = self.framing.currentData(), self.horizontal.value(), self.caption_toggle.isChecked()
         approved = self.approved.isChecked()
         caption_change = captions != clip.captions
-        visual_change = (framing, horizontal, captions) != (clip.framing, clip.horizontal, clip.captions)
+        dynamic = self.dynamic.isChecked()
+        visual_change = (framing, horizontal, captions, dynamic) != (clip.framing, clip.horizontal, clip.captions, clip.dynamic)
         if not (visual_change or title != clip.title or approved != clip.approved):
             return
         clip.title, clip.framing, clip.horizontal, clip.captions, clip.approved = title, framing, horizontal, captions, approved
+        clip.dynamic = dynamic
         self.clip_title.setText(title)
         self.horizontal.setVisible(framing == "crop")
         if caption_change:
@@ -705,7 +711,7 @@ class Window(QMainWindow):
             form.addRow(f"Element {position + 1}", field)
 
         def update_items():
-            count = {"hackers": 0, "brain": 0, "network": 0, "headline": 1, "comparison": 2, "steps": 3}[kind.currentData()]
+            count = {"hackers": 0, "datacenter": 0, "brain": 0, "network": 0, "headline": 1, "comparison": 2, "steps": 3}[kind.currentData()]
             for position, field in enumerate(items):
                 form.setRowVisible(field, position < count)
 

@@ -85,6 +85,7 @@ function setBusy(value) {
   $('add-visual').disabled = blocked || !clip() || visualCount >= 4;
   $('preview-visuals').hidden = !visualCount;
   $('preview-visuals').disabled = blocked || !exists;
+  $('preview-edit').disabled = blocked || !exists || !clip();
   $('visuals').querySelectorAll('input, select, button').forEach((element) => { element.disabled = blocked; });
   $('export-selected').disabled = blocked || !exists || !clip();
   const count = project?.clips.filter((item) => item.id === selectedId && dirty ? $('approved').checked : item.approved).length || 0;
@@ -250,7 +251,7 @@ function renderEditor() {
   $('editor-empty').hidden = !!selected;
   if (!selected) return;
   for (const name of ['title', 'framing', 'horizontal']) $('' + name).value = selected[name];
-  for (const name of ['captions', 'approved']) $(name).checked = selected[name];
+  for (const name of ['captions', 'approved', 'dynamic']) $(name).checked = selected[name];
   $('caption-style').value = selected.caption_style;
   captionX.value = selected.caption_x;
   captionY.value = selected.caption_y;
@@ -321,6 +322,7 @@ function addVisualCard(visual, open = false) {
     const mode = field('mode');
     const labels = {
       hackers: [],
+      datacenter: [],
       brain: [],
       network: [],
       headline: ['Liczba lub hasło (opcjonalne)'],
@@ -465,6 +467,7 @@ async function saveClip() {
     id: selected.id, title: $('title').value, start: parseTime($('start').value), end: parseTime($('end').value),
     framing: $('framing').value, horizontal: Number($('horizontal').value),
     captions: $('captions').checked, caption_style: $('caption-style').value,
+    dynamic: $('dynamic').checked,
     caption_x: captionX.valueAsNumber, caption_y: captionY.valueAsNumber, approved: $('approved').checked, edits,
     ...(visualsDirty && { visuals: readVisuals() }),
   });
@@ -550,7 +553,7 @@ async function poll() {
           $('preview-tab').classList.add('active');
           $('ratio').hidden = false;
           $('video-title').textContent = clip().title;
-          $('video-hint').textContent = clip().visuals.length ? 'Podgląd klipu z animacjami.' :
+          $('video-hint').textContent = clip().dynamic ? 'Podgląd dynamicznego montażu.' : clip().visuals.length ? 'Podgląd klipu z animacjami.' :
             'Podgląd kadru i napisów. Eksport zapisuje pełne 1080 × 1920.';
           video.play().catch(() => {});
         }
@@ -635,6 +638,7 @@ $('preview-tab').addEventListener('click', () => { if (!previewMode) showLivePre
 $('source-tab').addEventListener('click', () => { if (previewMode) showSource(playhead()); });
 $('render-preview').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-visuals').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
+$('preview-edit').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('plan-visuals').addEventListener('click', () => action(() => startJob('visuals', { id: selectedId })));
 $('add-visual').addEventListener('click', () => action(addManualVisual));
 $('export').addEventListener('click', () => action(() => startJob('export')));

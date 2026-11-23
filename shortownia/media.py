@@ -2,13 +2,13 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from .core import AppError, Clip, Cue, Project, Transcript, Work
-from .motion import motion_jobs, worker_args
+from .motion import edited_visuals, motion_jobs, worker_args
 from .visuals import write_visuals
 
 
@@ -144,7 +144,29 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
 
-def video_filter(clip: Clip, width: int, height: int, subtitles: bool, visuals=False) -> str:
+def punch_in(duration: int, cues: list[Caption], width: int, height: int) -> str:
+    if duration < 3800:
+        return ""
+    if duration > 240_000:
+        timing = "gte(mod(on,282),138)"
+    else:
+        boundaries = [cue.start for cue in cues]
+        cuts, start = [0], 0
+        while duration - start >= 6200:
+            candidates = [point for point in boundaries if start + 3000 <= point <= min(start + 5900, duration - 1900)]
+            start = min(candidates, key=lambda point: abs(point - start - 4400)) if candidates else start + 4400
+            cuts.append(start)
+        cuts.append(duration)
+        ranges = list(zip(cuts[1::2], cuts[2::2]))
+        if not ranges:
+            ranges = [(2800, duration)]
+        timing = "+".join(f"between(on,{(begin * 30 + 999) // 1000},{(end * 30 + 999) // 1000 - 1})"
+                          for begin, end in ranges)
+    return (f"zoompan=z='1+0.13*({timing})':x='(iw-iw/zoom)/2':"
+            f"y='(ih-ih/zoom)*0.40':d=1:s={width}x{height}:fps=30,setsar=1")
+
+
+def video_filter(clip: Clip, width: int, height: int, subtitles: bool, visuals=False, edit="") -> str:
     # Normalize anamorphic footage after FFmpeg applies the source's display rotation.
     normalize = "scale=w='max(2,trunc(iw*sar/2)*2)':h='max(2,trunc(ih/2)*2)',setsar=1"
     if clip.framing == "fit":
@@ -155,6 +177,8 @@ def video_filter(clip: Clip, width: int, height: int, subtitles: bool, visuals=F
                    f"h='max(2,trunc(min(ih,iw*{height}/{width})/2)*2)':"
                    f"x=(iw-ow)*{clip.horizontal}/100:y=(ih-oh)/2,scale={width}:{height}")
     parts = [normalize, framing, "setsar=1", "fps=30"]
+    if edit:
+        parts.append(edit)
     if visuals:
         parts.append("ass=visuals.ass")
     if subtitles:
@@ -162,8 +186,8 @@ def video_filter(clip: Clip, width: int, height: int, subtitles: bool, visuals=F
     return ",".join(parts)
 
 
-def motion_filters(clip: Clip, jobs: list[dict], width: int, height: int, subtitles: bool, visuals: bool) -> list[str]:
-    filters = [f"[0:V:0]{video_filter(clip, width, height, False, visuals)}[base0]"]
+def motion_filters(clip: Clip, jobs: list[dict], width: int, height: int, subtitles: bool, visuals: bool, edit="") -> list[str]:
+    filters = [f"[0:V:0]{video_filter(clip, width, height, False, visuals, edit)}[base0]"]
     for index, job in enumerate(jobs, 1):
         start, end = job["start"] / 1000, job["end"] / 1000
         geometry = f"scale={width}:{height}"
@@ -198,7 +222,10 @@ def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: 
     destination = destination.resolve()
     partial = destination.with_name(f".{uuid4().hex}.mp4")
     width, height = (360, 640) if preview else (1080, 1920)
-    subtitles = captions_for(clip, project.transcript) if clip.captions else []
+    cues = captions_for(clip, project.transcript) if clip.captions or clip.dynamic else []
+    subtitles = cues if clip.captions else []
+    edit = punch_in(duration, cues, width, height) if clip.dynamic else ""
+    clip = replace(clip, visuals=edited_visuals(clip, cues))
     work.report(label, 0)
     try:
         with TemporaryDirectory() as temp_dir:
@@ -216,9 +243,9 @@ def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: 
                 manifest.write_text(json.dumps(generated, ensure_ascii=False), encoding="utf-8")
                 capture(work, worker_args(manifest), "Nie udało się wyrenderować ruchomej sceny.", temp)
             if jobs:
-                filters = motion_filters(clip, jobs, width, height, bool(subtitles), visuals)
+                filters = motion_filters(clip, jobs, width, height, bool(subtitles), visuals, edit)
             else:
-                filters = ["-map", "0:V:0", "-vf", video_filter(clip, width, height, bool(subtitles), visuals)]
+                filters = ["-map", "0:V:0", "-vf", video_filter(clip, width, height, bool(subtitles), visuals, edit)]
             args = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y",
                     "-ss", f"{clip.start / 1000:.3f}", *MOV_INPUT, "-i", project.source,
                     *filters, "-t", f"{duration / 1000:.3f}", "-map", "0:a:0?", "-c:v", "libx264",

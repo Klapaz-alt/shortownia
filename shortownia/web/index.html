@@ -64,6 +64,12 @@
       <h2>Edycja klipu</h2>
       <div id="editor-empty" class="editor-empty"><span aria-hidden="true">✂</span><p>Wybierz klip z listy lub zaznacz własny fragment.</p></div>
       <form id="editor" hidden>
+        <section class="visual-editor" aria-labelledby="montage-heading">
+          <h3 id="montage-heading">Montaż klipu</h3>
+          <label class="check"><input id="dynamic" type="checkbox"> Dynamiczny montaż</label>
+          <p class="hint">Zbliżenia i filmowe przebitki dopasowane do wypowiedzi.</p>
+          <button type="button" id="preview-edit" class="small mutate">Podgląd montażu</button>
+        </section>
         <label class="field-label" for="title">Tytuł</label><input id="title" maxlength="100">
         <p id="reason" class="hint"></p>
         <div class="time-row"><div><label class="field-label" for="start">Początek</label><input id="start" inputmode="decimal" placeholder="00:00:00.000"></div><button type="button" id="set-start" class="small" title="Użyj bieżącej pozycji odtwarzacza">Ustaw</button></div>
@@ -124,7 +130,7 @@
       <summary><strong></strong><span></span></summary>
       <div class="visual-fields">
         <label>Tryb<select name="mode"><option value="fullscreen">Pełny ekran</option><option value="overlay">Nakładka</option></select></label>
-        <label>Szablon<select name="kind"><option value="hackers">Filmowa wstawka: hakerzy</option><option value="brain">Scena mózgu i impulsów</option><option value="network">Scena przepływu w sieci</option><option value="headline">Plansza / liczba</option><option value="comparison">Porównanie</option><option value="steps">Schemat kroków</option></select></label>
+        <label>Szablon<select name="kind"><option value="hackers">Filmowa wstawka: hakerzy</option><option value="datacenter">Filmowa wstawka: centrum danych</option><option value="brain">Scena mózgu i impulsów</option><option value="network">Scena przepływu w sieci</option><option value="headline">Plansza / liczba</option><option value="comparison">Porównanie</option><option value="steps">Schemat kroków</option></select></label>
         <div class="visual-times">
           <label>Początek<input name="visual-start" inputmode="decimal"></label>
           <label>Koniec<input name="visual-end" inputmode="decimal"></label>

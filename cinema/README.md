@@ -17,6 +17,13 @@ ffmpeg -y -framerate 12 -i .work/hackers-frames/frame-%04d.png -vf "crop=256:454
 
 Repozytorium przechowuje gotowe czterosekundowe ujęcie bez dźwięku. Dzięki temu podgląd i eksport Shortowni korzystają z FFmpeg, bez ponownego uruchamiania WebGPU. Manim pozostaje używany do schematów objaśniających.
 
+Scena centrum danych wykorzystuje ten sam renderer. Przez trzy sekundy kamera porusza się między szafami serwerowymi i przechodzi na detal oświetlonych modułów.
+
+```powershell
+node cinema/render-datacenter.mjs cinema/vendor/higgsfield .work/datacenter-frames 36 3
+ffmpeg -y -framerate 12 -i .work/datacenter-frames/frame-%04d.png -vf "scale=432:768:flags=lanczos,fps=24" -c:v libx264 -crf 19 -pix_fmt yuv420p -an -movflags +faststart shortownia/broll/datacenter.mp4
+```
+
 ## Skille Codex
 
 Reguły montażu i skille na licencji MIT są w `AGENTS.md` oraz `.agents/skills`. Plik `skills-lock.json` przypina źródła skilli z GitHub. W lokalnym lub chmurowym checkoutcie uruchom `npx skills experimental_install --agent codex --frozen-lockfile`, aby uzupełnić skille Remotion bezpośrednio z ich repozytorium.

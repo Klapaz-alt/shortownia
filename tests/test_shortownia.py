@@ -11,7 +11,8 @@ from unittest.mock import patch
 from shortownia.ai import analyze, chosen_clips, cinematic_proposals, fallback_visuals, overlaps, proposed_visuals, sections, shortlist
 from shortownia.assets import Assets, https_url
 from shortownia.core import AppError, Cancelled, Clip, Cue, Library, Project, Transcript, Visual, Work
-from shortownia.media import captions_for, capture, export_clips, inspect_video, render
+from shortownia.media import captions_for, capture, export_clips, inspect_video, punch_in, render
+from shortownia.motion import edited_visuals
 
 
 class ProjectTests(unittest.TestCase):
@@ -113,6 +114,15 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual((visual.start, visual.end, visual.kind, visual.mode), (10_500, 14_700, "hackers", "fullscreen"))
         outside = Clip("Inny temat", 15_500, 22_000)
         self.assertEqual(cinematic_proposals(captions_for(outside, transcript), outside), [])
+
+    def test_saved_network_visual_becomes_a_fullscreen_data_center_cutaway(self):
+        card = Visual(1200, 6000, "overlay", "network", "Przesył danych do modeli AI")
+        clip = Clip("Rozmowa", 0, 14_000, visuals=[card], dynamic=True)
+        result, = edited_visuals(clip, [])
+        self.assertEqual((result.start, result.end, result.kind, result.mode), (1200, 4200, "datacenter", "fullscreen"))
+        self.assertEqual(clip.visuals, [card])
+        cues = captions_for(clip, Transcript("pl", [Cue(4200, 5900, "Dalsza wypowiedź.")], []))
+        self.assertIn("between(on,126,", punch_in(14_000, cues, 360, 640))
 
     def test_direct_links_require_https_without_embedded_credentials(self):
         self.assertEqual(https_url("https://example.org/video.mp4").hostname, "example.org")

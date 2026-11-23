@@ -82,6 +82,7 @@ class Clip:
     caption_x: float = 50
     caption_y: float = 85.5
     visuals: list[Visual] = field(default_factory=list)
+    dynamic: bool = False
 
     @classmethod
     def from_data(cls, data: dict) -> "Clip":

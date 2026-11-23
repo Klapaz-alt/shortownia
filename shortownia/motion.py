@@ -3,7 +3,7 @@
 import json
 import re
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .core import Clip, Visual
@@ -12,18 +12,63 @@ HACKER = re.compile(r"\b(?:haker\w*|hacker\w*|hakuj\w*|hack(?:ing|ed)?)\b", re.I
 CYBER_ATTACK = re.compile(r"\b(?:cyberatak\w*|cyber[ -]?attack\w*)\b", re.I)
 ATTACK = re.compile(r"\b(?:atak\w*|attack\w*|włama\w*|breach\w*)\b", re.I)
 BROLL_DIR = Path(__file__).resolve().with_name("broll")
+BROLL = {"hackers": (4000, "Atak hakerów"), "datacenter": (3000, "Przepływ danych w centrum obliczeniowym")}
+COMPUTING = re.compile(r"\b(?:model\w*\s*ai|ai|sztuczn\w* inteligenc\w*|serwer\w*|centr\w* (?:danych|obliczeniow\w*)|data cent[er]+\w*)\b", re.I)
+DATA_FLOW = re.compile(r"\b(?:danych|dane|przesył\w*|transfer\w*|oblicz\w*|pakiet\w*|inference|training|data|signal\w*)\b", re.I)
 
 
 def cyberattack_topic(text: str) -> bool:
     return bool(CYBER_ATTACK.search(text) or (HACKER.search(text) and ATTACK.search(text)))
 
 
-def scene_kind(visual: Visual) -> str | None:
-    if visual.kind in ("brain", "network", "hackers"):
-        return visual.kind
-    text = " ".join([visual.title, *visual.items]).casefold()
+def cinematic_kind(text: str) -> str | None:
     if cyberattack_topic(text):
         return "hackers"
+    if COMPUTING.search(text) and DATA_FLOW.search(text):
+        return "datacenter"
+    return None
+
+
+def cinematic_proposals(rows, clip: Clip) -> list[Visual]:
+    for index, row in enumerate(rows):
+        last = row
+        kind = cinematic_kind(row.text)
+        if not kind and index + 1 < len(rows):
+            following = rows[index + 1]
+            if following.start - row.end <= 1000 and following.end - row.start <= 6000:
+                last = following
+                kind = cinematic_kind(f"{row.text} {following.text}")
+        if kind:
+            seconds, title = BROLL[kind]
+            duration = min(clip.end - clip.start - row.start, max(seconds - 800, min(last.end - row.start, seconds + 500)))
+            if duration >= 1300:
+                return [Visual(clip.start + row.start, clip.start + row.start + duration, "fullscreen", kind, title)]
+    return []
+
+
+def edited_visuals(clip: Clip, rows) -> list[Visual]:
+    result = []
+    for visual in clip.visuals:
+        kind = cinematic_kind(" ".join([visual.title, *visual.items]))
+        if visual.kind in ("network", "steps") and kind:
+            end = min(visual.end, visual.start + BROLL[kind][0])
+            result.append(replace(visual, end=end, mode="fullscreen", kind=kind, items=[]))
+        elif not clip.dynamic or visual.kind not in ("network", "steps"):
+            result.append(visual)
+    if clip.dynamic and not any(scene_kind(visual) in BROLL and visual.start < clip.end and clip.start < visual.end
+                                for visual in result):
+        for scene in cinematic_proposals(rows, clip):
+            if not any(scene.start < visual.end and visual.start < scene.end for visual in result):
+                result.append(scene)
+    return sorted(result, key=lambda visual: visual.start)
+
+
+def scene_kind(visual: Visual) -> str | None:
+    if visual.kind in ("brain", "network", *BROLL):
+        return visual.kind
+    text = " ".join([visual.title, *visual.items]).casefold()
+    if kind := cinematic_kind(text):
+        return kind
     if re.search(r"\b(mózg\w*|neuron\w*|brain|neurons?)\b", text):
         return "brain"
     if visual.kind == "steps":
@@ -43,8 +88,8 @@ def motion_jobs(folder: Path, clip: Clip, width: int, height: int) -> list[dict]
                 "width": min(width, 540), "height": min(height, 960),
                 "disruption": bool(re.search(r"uszkodz|zaburze|uraz|damage|injur", " ".join(
                     [visual.title, *visual.items]).casefold())),
-                "output": str(BROLL_DIR / "hackers.mp4" if kind == "hackers" else folder / f"motion-{len(jobs)}.mov"),
-                "asset_duration": 4000 if kind == "hackers" else 0, "visual_duration": visual.end - visual.start,
+                "output": str(BROLL_DIR / f"{kind}.mp4" if kind in BROLL else folder / f"motion-{len(jobs)}.mov"),
+                "asset_duration": BROLL[kind][0] if kind in BROLL else 0, "visual_duration": visual.end - visual.start,
             })
     return jobs
 

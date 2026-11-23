@@ -12,6 +12,7 @@ __pycache__/
 *.gguf
 *.mp4
 !shortownia/broll/hackers.mp4
+!shortownia/broll/datacenter.mp4
 *.mov
 *.webm
 shorty/*.lnk
