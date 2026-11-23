@@ -27,6 +27,21 @@ try {
         $path = Join-Path "dist/Shortownia/_internal" $name
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
     }
+    # SciPy and ManimPango import some modules dynamically from their compiled extensions.
+    $pythonModules = & $Python -c "import sysconfig; print(sysconfig.get_path('platlib'))"
+    if ($LASTEXITCODE -ne 0) { throw 'Nie można znaleźć bibliotek renderera Manim.' }
+    foreach ($module in @('scipy\_external\array_api_compat', 'manimpango')) {
+        $source = Join-Path $pythonModules $module
+        $destination = Join-Path 'dist\Shortownia\_internal' $module
+        Get-ChildItem -LiteralPath $source -Recurse -File |
+            Where-Object Extension -In @('.py', '.pyd') |
+            ForEach-Object {
+                $relative = $_.FullName.Substring($source.Length + 1)
+                $target = Join-Path $destination $relative
+                New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+                Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+            }
+    }
     Copy-Item -LiteralPath README.md -Destination dist/Shortownia/README.md
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     & $compiler /nologo /target:winexe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll `
