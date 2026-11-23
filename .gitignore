@@ -11,6 +11,8 @@ __pycache__/
 *.sqlite3-*
 *.gguf
 *.mp4
+!shortownia/broll/hackers.mp4
 *.mov
 *.webm
 shorty/*.lnk
+node_modules/
