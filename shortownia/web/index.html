@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shortownia</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Shortownia<span class="brand-dot"></span></a>
+    <span class="local"><i></i>Na Twoim komputerze</span>
+    <div class="header-actions">
+      <button id="library-button">Biblioteka</button>
+      <button id="link-button" class="mutate">Z linku</button>
+      <button id="file-button" class="primary mutate">+ Dodaj nagranie</button>
+      <button id="quit" class="quiet-button" title="Wyłącz lokalny serwer Shortowni">Zakończ</button>
+    </div>
+    <input id="file" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" hidden>
+  </header>
+  <main>
+    <aside class="library panel" aria-labelledby="project-heading" tabindex="0">
+      <h2 id="project-heading">Twój projekt</h2>
+      <label for="projects" class="field-label">Nagranie</label>
+      <select id="projects"><option value="">Dodaj pierwsze nagranie</option></select>
+      <select id="language" aria-label="Język nagrania" class="mutate">
+        <option value="pl">Język · Polski</option><option value="auto">Wykryj język automatycznie</option>
+      </select>
+      <select id="analysis-mode" aria-label="Tryb analizy" class="mutate">
+        <option value="standard">Analiza standardowa</option>
+        <option value="detailed">Analiza dokładna</option>
+        <option value="cloudflare" disabled>Dokładna · Cloudflare</option>
+      </select>
+      <button id="analyze" class="primary mutate" disabled>Znajdź klipy z AI</button>
+      <p id="analysis-hint" class="hint">Dodaj nagranie, aby znaleźć fragmenty warte udostępnienia.</p>
+      <div class="list-heading"><h2>Klipy <span id="count"></span></h2><button id="manual" class="small" disabled>+ Własny</button></div>
+      <div id="clips" class="clip-list"><p class="hint empty-list">Tutaj pojawią się Twoje klipy.</p></div>
+      <div class="exports" id="exports-section" hidden><h2>Gotowe pliki</h2><div id="exports"></div></div>
+    </aside>
+
+    <section class="preview panel">
+      <div class="preview-heading"><div><p class="eyebrow">PODGLĄD</p><h1 id="video-title">Od rozmowy do shorta</h1></div><span class="ratio" id="ratio" hidden>9:16</span></div>
+      <div class="tabs" role="group" aria-label="Tryb podglądu"><button id="source-tab" class="tab active" disabled>Nagranie</button><button id="preview-tab" class="tab" disabled>Pionowy klip</button></div>
+      <div id="stage" class="stage">
+        <div id="video-frame" class="video-frame" hidden>
+          <video id="video" controls preload="metadata" playsinline></video>
+          <div id="live-caption" aria-hidden="true" hidden><span></span></div>
+        </div>
+        <div id="empty" class="empty-state">
+          <div class="film-mark" aria-hidden="true">▶</div>
+          <h2>Tu zaczyna się Twój short.</h2>
+          <p>Dodaj długi film. Wybierz ciekawy fragment.<br>Dopracuj kadr i napisy.</p>
+          <button id="empty-add" class="primary mutate">Wybierz nagranie</button>
+          <span>MP4 lub MOV · Przetwarzanie lokalne</span>
+        </div>
+      </div>
+      <p id="video-hint" class="hint">Film i transkrypcja są zapisane na tym komputerze.</p>
+      <button id="render-preview" class="small mutate" hidden>Wyrenderuj podgląd zgodny z przeglądarką</button>
+    </section>
+
+    <aside class="editor panel">
+      <h2>Edycja klipu</h2>
+      <div id="editor-empty" class="editor-empty"><span aria-hidden="true">✂</span><p>Wybierz klip z listy lub zaznacz własny fragment.</p></div>
+      <form id="editor" hidden>
+        <label class="field-label" for="title">Tytuł</label><input id="title" maxlength="100">
+        <p id="reason" class="hint"></p>
+        <div class="time-row"><div><label class="field-label" for="start">Początek</label><input id="start" inputmode="decimal" placeholder="00:00:00.000"></div><button type="button" id="set-start" class="small" title="Użyj bieżącej pozycji odtwarzacza">Ustaw</button></div>
+        <div class="time-row"><div><label class="field-label" for="end">Koniec</label><input id="end" inputmode="decimal" placeholder="00:00:30.000"></div><button type="button" id="set-end" class="small" title="Użyj bieżącej pozycji odtwarzacza">Ustaw</button></div>
+        <p id="duration" class="duration"></p>
+        <label for="framing" class="field-label">Kadr 9:16</label><select id="framing"><option value="crop">Wypełnij pionowy kadr</option><option value="fit">Pokaż cały obraz</option></select>
+        <div id="position-control"><div class="range-label"><label for="horizontal">Przesunięcie kadru</label><span id="position-value">50%</span></div><input id="horizontal" type="range" min="0" max="100" value="50"></div>
+        <section class="visual-editor" aria-labelledby="visual-heading">
+          <h3 id="visual-heading">Animacje klipu</h3>
+          <div class="visual-actions">
+            <button type="button" id="plan-visuals" class="small mutate">Dobierz z AI</button>
+            <button type="button" id="add-visual" class="small mutate">Dodaj ręcznie</button>
+            <button type="button" id="preview-visuals" class="small mutate" hidden>Podgląd animacji</button>
+          </div>
+          <p id="visual-hint" class="hint">Dodaj animacje po wybraniu klipu do dalszego montażu.</p>
+          <div id="visuals"></div>
+        </section>
+        <label class="check"><input id="captions" type="checkbox" checked> Napisy w obrazie</label>
+        <div id="caption-controls">
+          <label class="field-label" for="caption-style">Styl napisów</label>
+          <select id="caption-style">
+            <option value="classic">Białe z obrysem</option>
+            <option value="yellow">Żółte z obrysem</option>
+            <option value="boxed">Białe na ciemnym tle</option>
+            <option value="minimal">Białe minimalistyczne</option>
+          </select>
+          <div class="caption-position-heading"><strong>Położenie napisów</strong><button type="button" id="caption-reset" class="small">Przywróć</button></div>
+          <div class="range-label"><label for="caption-x">Poziomo</label><span id="caption-x-value"></span></div>
+          <input id="caption-x" type="range" min="25" max="75" step="0.5" value="50">
+          <div class="range-label"><label for="caption-y">Pionowo</label><span id="caption-y-value"></span></div>
+          <input id="caption-y" type="range" min="15" max="90" step="0.5" value="85.5">
+        </div>
+        <p id="caption-hint" class="hint"></p><div id="cues" class="cue-list"></div>
+        <label class="check approval"><input id="approved" type="checkbox"> Zatwierdź do eksportu</label>
+        <button id="save" type="submit" class="save-button">Zapisz zmiany</button>
+        <p id="save-state" class="hint">Wszystkie zmiany zapisane.</p>
+      </form>
+    </aside>
+  </main>
+  <footer>
+    <div class="status-area"><span id="status" role="status" aria-live="polite">Gotowe</span><progress id="progress" max="100" hidden></progress></div>
+    <div class="export-actions">
+      <button id="cancel" hidden>Anuluj</button>
+      <button id="export" class="mutate" disabled hidden>Eksportuj zatwierdzone</button>
+      <button id="export-selected" class="primary mutate" disabled>Eksportuj wybrany klip</button>
+    </div>
+  </footer>
+  <dialog id="link-dialog"><form id="link-form"><h2>Z YouTube prosto do klipów</h2><p>Wklej link do filmu z YouTube. Aplikacja pobierze nagranie i wyszuka najciekawsze wypowiedzi.</p><input type="url" id="url" placeholder="https://www.youtube.com/watch?v=…" required><p class="hint">Możesz też wkleić bezpośredni link do pliku MP4 lub MOV.</p><label class="field-label" for="link-mode">Tryb analizy YouTube</label><select id="link-mode"><option value="standard">Analiza standardowa</option><option value="detailed">Analiza dokładna</option><option value="cloudflare" disabled>Dokładna · Cloudflare</option></select><p id="link-cloudflare-hint" class="hint" hidden></p><div class="dialog-actions"><button type="button" id="link-cancel">Anuluj</button><button type="submit" class="primary">Pobierz i znajdź klipy</button></div></form></dialog>
+  <dialog id="library-dialog" aria-labelledby="library-title">
+    <div class="library-heading"><h2 id="library-title">Biblioteka nagrań</h2><button id="library-close" class="small">Zamknij</button></div>
+    <div class="library-path"><span id="library-folder" class="hint"></span><button id="open-folder" class="small">Otwórz folder</button></div>
+    <input id="library-search" type="search" aria-label="Szukaj nagrania" placeholder="Szukaj po tytule nagrania">
+    <div id="library-list"></div>
+  </dialog>
+  <div id="toast" role="alert" hidden></div>
+  <template id="visual-template">
+    <details class="visual-card">
+      <summary><strong></strong><span></span></summary>
+      <div class="visual-fields">
+        <label>Tryb<select name="mode"><option value="fullscreen">Pełny ekran</option><option value="overlay">Nakładka</option></select></label>
+        <label>Szablon<select name="kind"><option value="brain">Scena mózgu i impulsów</option><option value="network">Scena przepływu w sieci</option><option value="headline">Plansza / liczba</option><option value="comparison">Porównanie</option><option value="steps">Schemat kroków</option></select></label>
+        <div class="visual-times">
+          <label>Początek<input name="visual-start" inputmode="decimal"></label>
+          <label>Koniec<input name="visual-end" inputmode="decimal"></label>
+        </div>
+        <label>Tytuł animacji<input name="visual-title" maxlength="56"></label>
+        <label data-visual-item><span></span><input maxlength="26"></label>
+        <label data-visual-item><span></span><input maxlength="26"></label>
+        <label data-visual-item><span></span><input maxlength="26"></label>
+        <button type="button" class="small remove-visual">Usuń animację</button>
+      </div>
+    </details>
+  </template>
+</body>
+</html>

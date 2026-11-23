@@ -1,0 +1,261 @@
+import json
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from .core import AppError, Clip, Cue, Project, Transcript, Work
+from .motion import motion_jobs, worker_args
+from .visuals import write_visuals
+
+
+MOV_INPUT = ["-protocol_whitelist", "file,pipe", "-f", "mov"]
+CAPTION_STYLES = {
+    # Font size, text color, border color, background color, bold, border mode, outline, shadow.
+    "classic": (62, "&H00FFFFFF", "&H16101010", "&H66000000", -1, 1, 5, 1),
+    "yellow": (66, "&H0000E6FF", "&H00000000", "&H66000000", -1, 1, 6, 1),
+    "boxed": (60, "&H00FFFFFF", "&H30191713", "&H30191713", -1, 3, 10, 0),
+    "minimal": (52, "&H00FFFFFF", "&H48101010", "&H88000000", 0, 1, 3, 2),
+}
+
+
+@dataclass
+class Caption:
+    key: str
+    start: int
+    end: int
+    text: str
+
+
+def capture(work: Work, args: list[str], error: str, cwd: Path | None = None) -> str:
+    with work.process(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd) as process:
+        stdout, stderr = process.communicate()
+        work.check()
+        if process.returncode:
+            detail = stderr.decode("utf-8", errors="replace").strip().splitlines()
+            raise AppError(f"{error}\n{detail[-1]}" if detail else error)
+    return stdout.decode("utf-8", errors="replace")
+
+
+def inspect_video(ffprobe: Path, path: Path, work: Work, title: str | None = None) -> Project:
+    if not path.is_file():
+        raise AppError("Nie można znaleźć pliku źródłowego.")
+    output = capture(work, [str(ffprobe), "-v", "error", *MOV_INPUT, "-show_format", "-show_streams",
+                            "-of", "json", str(path)], "Nie udało się odczytać pliku MP4 lub MOV.")
+    metadata = json.loads(output)
+    streams = metadata.get("streams", [])
+    videos = [stream for stream in streams if stream["codec_type"] == "video"
+              and not stream.get("disposition", {}).get("attached_pic")]
+    if not videos:
+        raise AppError("Plik nie zawiera ścieżki wideo.")
+    video = videos[0]
+    for raw in (video.get("duration"), metadata.get("format", {}).get("duration")):
+        try:
+            duration = round(float(raw) * 1000)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if duration > 0:
+            break
+    else:
+        raise AppError("Nie można ustalić długości filmu.")
+    has_audio = any(stream["codec_type"] == "audio" for stream in streams)
+    return Project(title or path.stem, str(path), duration, has_audio)
+
+
+def group_words(words: list[Cue]) -> list[list[Cue]]:
+    groups: list[list[Cue]] = []
+    current: list[Cue] = []
+    length = 0
+    for word in words:
+        if current and (length + len(word.text) + 1 > 65 or word.end - current[0].start > 3000
+                        or word.start - current[-1].end > 450):
+            groups.append(current)
+            current, length = [], 0
+        current.append(word)
+        length += len(word.text) + 1
+        if word.text.endswith((".", "?", "!")) and length >= 14:
+            groups.append(current)
+            current, length = [], 0
+    if current:
+        groups.append(current)
+    return groups
+
+
+def caption_groups(transcript: Transcript | None) -> list[list[Cue]]:
+    if transcript is None:
+        return []
+    return group_words(transcript.words) if transcript.words else [[cue] for cue in transcript.segments]
+
+
+def captions_for(clip: Clip, transcript: Transcript | None, *, groups: list[list[Cue]] | None = None) -> list[Caption]:
+    result = []
+    if groups is None:
+        groups = caption_groups(transcript)
+    for group in groups:
+        if group[0].start >= clip.end:
+            break
+        if group[-1].end <= clip.start:
+            continue
+        visible = [cue for cue in group if cue.end > clip.start and cue.start < clip.end]
+        if visible:
+            key = str(group[0].start)
+            text = clip.edits.get(key, " ".join(cue.text for cue in visible))
+            result.append(Caption(key, max(visible[0].start - clip.start, 0),
+                                   min(visible[-1].end, clip.end) - clip.start, text))
+    return result
+
+
+def ass_time(ms: int) -> str:
+    hours, remainder = divmod(ms // 10, 360_000)
+    minutes, remainder = divmod(remainder, 6000)
+    seconds, centiseconds = divmod(remainder, 100)
+    return f"{hours}:{minutes:02}:{seconds:02}.{centiseconds:02}"
+
+
+def write_subtitles(path: Path, captions: list[Caption], clip: Clip) -> None:
+    size, color, border, background, bold, mode, outline, shadow = CAPTION_STYLES[clip.caption_style]
+    x = round(1080 * clip.caption_x / 100)
+    bottom = 1920 - round(1920 * clip.caption_y / 100)
+    half_width = min(x, 1080 - x) - 112
+    left, right = x - half_width, 1080 - x - half_width
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+Style: Default,Arial,{size},{color},{color},{border},{background},{bold},0,0,0,100,100,0,0,{mode},{outline},{shadow},2,{left},{right},{bottom},1
+
+[Events]
+Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
+"""
+    events = []
+    for cue in captions:
+        text = cue.text.strip().translate(str.maketrans({"\\": "＼", "{": "｛", "}": "｝"}))
+        if text:
+            text = r"\N".join(text.splitlines())
+            events.append(f"Dialogue: 0,{ass_time(cue.start)},{ass_time(cue.end + 9)},Default,,0,0,0,,{text}")
+    path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+
+
+def video_filter(clip: Clip, width: int, height: int, subtitles: bool, visuals=False) -> str:
+    # Normalize anamorphic footage after FFmpeg applies the source's display rotation.
+    normalize = "scale=w='max(2,trunc(iw*sar/2)*2)':h='max(2,trunc(ih/2)*2)',setsar=1"
+    if clip.framing == "fit":
+        framing = (f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                   f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black")
+    else:
+        framing = (f"crop=w='max(2,trunc(min(iw,ih*{width}/{height})/2)*2)':"
+                   f"h='max(2,trunc(min(ih,iw*{height}/{width})/2)*2)':"
+                   f"x=(iw-ow)*{clip.horizontal}/100:y=(ih-oh)/2,scale={width}:{height}")
+    parts = [normalize, framing, "setsar=1", "fps=30"]
+    if visuals:
+        parts.append("ass=visuals.ass")
+    if subtitles:
+        parts.append("ass=clip.ass")
+    return ",".join(parts)
+
+
+def motion_filters(clip: Clip, jobs: list[dict], width: int, height: int, subtitles: bool, visuals: bool) -> list[str]:
+    filters = [f"[0:V:0]{video_filter(clip, width, height, False, visuals)}[base0]"]
+    for index, job in enumerate(jobs, 1):
+        start, end = job["start"] / 1000, job["end"] / 1000
+        filters.append(f"[{index}:v]scale={width}:{height},setsar=1,format=rgba,setpts=PTS-STARTPTS+{start:.3f}/TB[motion{index}]")
+        filters.append(f"[base{index - 1}][motion{index}]overlay=eof_action=pass:"
+                       f"enable='gte(t,{start:.3f})*lt(t,{end:.3f})'[base{index}]")
+    output = "ass=clip.ass" if subtitles else "null"
+    filters.append(f"[base{len(jobs)}]{output}[out]")
+    inputs = [arg for job in jobs for arg in ("-i", job["output"])]
+    return [*inputs, "-filter_complex", ";".join(filters), "-map", "[out]"]
+
+
+def render(ffmpeg: Path, project: Project, clip: Clip, destination: Path, work: Work,
+           *, preview=False, label="Eksportowanie klipu") -> None:
+    duration = clip.end - clip.start
+    if not (0 <= clip.start < clip.end <= project.duration) or duration < 100:
+        raise AppError("Wybierz fragment o długości co najmniej 0,1 s w obrębie filmu.")
+    if not Path(project.source).is_file():
+        raise AppError("Nie można znaleźć pliku źródłowego. Wskaż jego nowe położenie.")
+    destination = destination.resolve()
+    partial = destination.with_name(f".{uuid4().hex}.mp4")
+    width, height = (360, 640) if preview else (1080, 1920)
+    subtitles = captions_for(clip, project.transcript) if clip.captions else []
+    work.report(label, 0)
+    try:
+        with TemporaryDirectory() as temp_dir:
+            temp = Path(temp_dir)
+            visuals = write_visuals(temp / "visuals.ass", clip, ass_time)
+            if subtitles:
+                write_subtitles(temp / "clip.ass", subtitles, clip)
+            jobs = motion_jobs(temp, clip, width, height)
+            if jobs:
+                work.report("Renderowanie ruchomych ilustracji w Manim")
+                manifest = temp / "motion.json"
+                manifest.write_text(json.dumps(jobs, ensure_ascii=False), encoding="utf-8")
+                capture(work, worker_args(manifest), "Nie udało się wyrenderować ruchomej sceny.", temp)
+                filters = motion_filters(clip, jobs, width, height, bool(subtitles), visuals)
+            else:
+                filters = ["-map", "0:V:0", "-vf", video_filter(clip, width, height, bool(subtitles), visuals)]
+            args = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y",
+                    "-ss", f"{clip.start / 1000:.3f}", *MOV_INPUT, "-i", project.source,
+                    *filters, "-t", f"{duration / 1000:.3f}", "-map", "0:a:0?", "-c:v", "libx264",
+                    "-preset", "ultrafast" if preview else "veryfast", "-crf", "24" if preview else "19",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+                    "-map_metadata", "-1", "-progress", "pipe:1", "-nostats", str(partial)]
+            with (temp / "ffmpeg.log").open("w+b") as log:
+                with work.process(args, stdout=subprocess.PIPE, stderr=log, cwd=temp) as process:
+                    for line in process.stdout:
+                        if line.startswith(b"out_time_us="):
+                            raw = line.partition(b"=")[2].strip()
+                            if raw.isdigit():
+                                work.report(label, min(99, int(raw) // (duration * 10)))
+                    result = process.wait()
+                    work.check()
+                if result != 0:
+                    log.seek(0)
+                    detail = log.read().decode("utf-8", errors="replace").strip().splitlines()
+                    raise AppError(f"Nie udało się wyrenderować klipu.\n{detail[-1]}" if detail
+                                   else "Nie udało się wyrenderować klipu.")
+        partial.replace(destination)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def safe_stem(text: str) -> str:
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", text).strip(" .")[:72].rstrip(" .")
+    if stem.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                                          *(f"LPT{i}" for i in range(1, 10))}:
+        stem = f"Klip-{stem}"
+    return stem or "Klip"
+
+
+def export_clips(ffmpeg: Path, project: Project, folder: Path, work: Work, *, selected: Clip | None = None) -> list[Path]:
+    approved = [selected] if selected is not None else [clip for clip in project.clips if clip.approved]
+    output = []
+    for index, clip in enumerate(approved, 1):
+        work.check()
+        if shutil.disk_usage(folder).free < 10 * 1024 * 1024:
+            raise AppError("Na dysku pozostało zbyt mało miejsca na eksport.")
+        basename = safe_stem(clip.title)
+        number = 1
+        while True:
+            filename = f"{basename}.mp4" if number == 1 else f"{basename} ({number}).mp4"
+            destination = folder / filename
+            try:
+                destination.touch(exist_ok=False)
+                break
+            except FileExistsError:
+                number += 1
+        try:
+            render(ffmpeg, project, clip, destination, work, label=f"Eksport {index}/{len(approved)} · {clip.title}")
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+        output.append(destination)
+    return output

@@ -1,0 +1,16 @@
+.venv/
+.work/
+build/
+dist/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-*
+*.gguf
+*.mp4
+*.mov
+*.webm
+shorty/*.lnk
