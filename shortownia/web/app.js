@@ -96,18 +96,18 @@ function setBusy(value) {
   $('export').hidden = !count;
   $('export').disabled = blocked || !exists || !count;
   $('export').textContent = `Eksportuj zatwierdzone (${count})`;
-  $('studio-open').disabled = blocked || !project || !studioSelection.size;
-  $('studio-open').textContent = studioMode ? 'Studio otwarte' : `Przejdź do Studia${studioSelection.size ? ` (${studioSelection.size})` : ''}`;
+  $('studio-open').disabled = !studioMode && (blocked || !project || !studioSelection.size);
+  $('studio-open').textContent = studioMode ? 'Wróć do klipów' : `Przejdź do Studia${studioSelection.size ? ` (${studioSelection.size})` : ''}`;
   $('studio-send').disabled = blocked || !studioState?.codex_available || !clip();
   $('studio-input').disabled = blocked;
   $('studio-undo').disabled = blocked || !studioState?.can_undo;
   $('studio-preview').disabled = $('studio-export').disabled = blocked || !exists || !clip();
-  $('studio-back').disabled = blocked;
   document.querySelectorAll('.studio-pick').forEach((element) => { element.disabled = blocked; });
 }
 
 function renderStudio() {
   $('studio-panel').hidden = !studioMode;
+  $('studio-back').hidden = !studioMode;
   document.body.classList.toggle('in-studio', studioMode);
   $('studio-selection').textContent = `${studioSelection.size} klipów w Studio · ${clip()?.title || ''}`;
   const log = $('studio-messages');
@@ -729,7 +729,18 @@ $('source-tab').addEventListener('click', () => { if (previewMode) showSource(pl
 $('render-preview').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-visuals').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-edit').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
+function leaveStudio() {
+  if (!studioMode) return;
+  studioMode = false;
+  localStorage.removeItem('shortownia-studio-project');
+  renderClips();
+  renderStudio();
+  setBusy(busy);
+  $('clips').querySelector('[aria-pressed="true"]')?.focus();
+}
+
 $('studio-open').addEventListener('click', () => action(async () => {
+  if (studioMode) return leaveStudio();
   if (busy || starting || !studioSelection.size) return;
   await saveClip();
   studioState = await api(`/api/project/${project.id}/studio`, {clip_ids: [...studioSelection]});
@@ -741,11 +752,7 @@ $('studio-open').addEventListener('click', () => action(async () => {
   $('studio-input').value = localStorage.getItem(`shortownia-studio-draft-${project.id}`) || '';
   $('studio-input').focus();
 }));
-$('studio-back').addEventListener('click', () => {
-  studioMode = false;
-  localStorage.removeItem('shortownia-studio-project');
-  renderClips(); renderStudio(); setBusy(busy);
-});
+$('studio-back').addEventListener('click', leaveStudio);
 $('studio-input').addEventListener('input', () => {
   if (project) localStorage.setItem(`shortownia-studio-draft-${project.id}`, $('studio-input').value);
 });

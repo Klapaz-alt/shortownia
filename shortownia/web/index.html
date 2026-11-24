@@ -37,6 +37,7 @@
       <button id="analyze" class="primary mutate" disabled>Znajdź klipy z AI</button>
       <p id="analysis-hint" class="hint">Dodaj nagranie, aby znaleźć fragmenty warte udostępnienia.</p>
       <div class="list-heading"><h2>Klipy <span id="count"></span></h2><button id="manual" class="small" disabled>+ Własny</button></div>
+      <button id="studio-back" class="small" hidden>Wróć do wszystkich klipów</button>
       <div id="clips" class="clip-list"><p class="hint empty-list">Tutaj pojawią się Twoje klipy.</p></div>
       <p id="studio-pick-hint" class="hint">Zaznacz pola przy klipach, które chcesz zabrać do Studia.</p>
       <div class="exports" id="exports-section" hidden><h2>Gotowe pliki</h2><div id="exports"></div></div>
@@ -63,7 +64,7 @@
     </section>
 
     <aside id="studio-panel" class="studio-panel panel" hidden aria-labelledby="studio-heading">
-      <div class="library-heading"><h2 id="studio-heading">Studio montażu</h2><button id="studio-back" class="small">Wróć do wyboru</button></div>
+      <h2 id="studio-heading">Studio montażu</h2>
       <p id="studio-selection" class="hint"></p>
       <p class="hint">Codex · Twoje repozytorium · Render na tym komputerze</p>
       <div id="studio-messages" class="studio-messages" role="log" aria-live="polite"></div>
