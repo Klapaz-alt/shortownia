@@ -22,6 +22,9 @@ let polling = false;
 let online = true;
 let toastTimer;
 let captionDrag;
+let studioMode = false;
+let studioState = null;
+let studioSelection = new Set();
 
 function time(ms, precise = false) {
   const seconds = Math.floor(ms / 1000);
@@ -93,6 +96,46 @@ function setBusy(value) {
   $('export').hidden = !count;
   $('export').disabled = blocked || !exists || !count;
   $('export').textContent = `Eksportuj zatwierdzone (${count})`;
+  $('studio-open').disabled = blocked || !project || !studioSelection.size;
+  $('studio-open').textContent = studioMode ? 'Studio otwarte' : `Przejdź do Studia${studioSelection.size ? ` (${studioSelection.size})` : ''}`;
+  $('studio-send').disabled = blocked || !studioState?.codex_available || !clip();
+  $('studio-input').disabled = blocked;
+  $('studio-undo').disabled = blocked || !studioState?.can_undo;
+  $('studio-preview').disabled = $('studio-export').disabled = blocked || !exists || !clip();
+  $('studio-back').disabled = blocked;
+  document.querySelectorAll('.studio-pick').forEach((element) => { element.disabled = blocked; });
+}
+
+function renderStudio() {
+  $('studio-panel').hidden = !studioMode;
+  document.body.classList.toggle('in-studio', studioMode);
+  $('studio-selection').textContent = `${studioSelection.size} klipów w Studio · ${clip()?.title || ''}`;
+  const log = $('studio-messages');
+  const messages = studioState?.messages || [];
+  const fingerprint = JSON.stringify(messages);
+  if (log.dataset.fingerprint !== fingerprint) {
+    log.replaceChildren();
+    for (const message of messages) {
+      const item = document.createElement('div');
+      item.className = `studio-message ${message.role === 'user' ? 'user' : 'assistant'}`;
+      const name = document.createElement('strong');
+      name.textContent = message.role === 'user' ? 'Ty' : 'Codex';
+      item.append(name, document.createTextNode(message.content));
+      log.append(item);
+    }
+    if (!messages.length) log.textContent = studioState?.codex_available
+      ? 'Opisz, co dodać i jak zmontować wybrane klipy. Możesz też zapytać o pomysł na montaż.'
+      : 'Studio wymaga zalogowanego Codex CLI i podłączonego repozytorium.';
+    log.dataset.fingerprint = fingerprint;
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+async function loadStudio() {
+  if (!project) return;
+  studioState = await api(`/api/project/${project.id}/studio`);
+  renderStudio();
+  setBusy(busy);
 }
 
 function showSource(position) {
@@ -204,11 +247,25 @@ function showLivePreview(startAtClip = true) {
 }
 
 function renderClips() {
-  $('count').textContent = project?.clips.length || '';
+  $('count').textContent = (studioMode ? studioSelection.size : project?.clips.length) || '';
   const list = $('clips');
   const focusedId = document.activeElement?.dataset.clipId;
   list.replaceChildren();
   for (const item of project?.clips || []) {
+    if (studioMode && !studioSelection.has(item.id)) continue;
+    const row = document.createElement('div');
+    row.className = 'clip-row';
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'studio-pick';
+    check.checked = studioSelection.has(item.id);
+    check.hidden = studioMode;
+    check.setAttribute('aria-label', `Wybierz do Studia: ${item.title}`);
+    check.addEventListener('change', () => {
+      if (check.checked) studioSelection.add(item.id); else studioSelection.delete(item.id);
+      localStorage.setItem(`shortownia-studio-selection-${project.id}`, JSON.stringify([...studioSelection]));
+      setBusy(busy);
+    });
     const button = document.createElement('button');
     button.className = `clip-item ${item.id === selectedId ? 'selected' : ''}`;
     button.dataset.clipId = item.id;
@@ -235,8 +292,10 @@ function renderClips() {
       if (previewMode && !sourceError) showLivePreview();
       else showSource(item.start);
       setBusy(busy);
+      if (studioMode) renderStudio();
     }));
-    list.append(button);
+    row.append(check, button);
+    list.append(row);
     if (item.id === focusedId) button.focus({ preventScroll: true });
   }
   if (!list.children.length) {
@@ -433,13 +492,22 @@ async function loadProject(id, selected = selectedId, { refresh = false } = {}) 
   const changed = project?.id !== id;
   const firstAnalysis = !project?.suggestions_done && updated.suggestions_done;
   const keepDraft = refresh && dirty && updated.clips.some((item) => item.id === selectedId);
+  const sameProject = project?.id === id;
   project = updated;
+  if (!sameProject) {
+    studioSelection = new Set(JSON.parse(localStorage.getItem(`shortownia-studio-selection-${id}`) || '[]')
+      .filter((key) => project.clips.some((item) => item.id === key)));
+    studioMode = localStorage.getItem('shortownia-studio-project') === id && studioSelection.size > 0;
+    studioState = null;
+    $('studio-input').value = localStorage.getItem(`shortownia-studio-draft-${id}`) || '';
+  }
   if (refresh) selected = selectedId;
   const remembered = localStorage.getItem(`shortownia-clip-${id}`);
   selectedId = project.clips.some((item) => item.id === selected) ? selected :
     project.clips.some((item) => item.id === remembered) ? remembered : project.clips[0]?.id;
   localStorage.setItem('shortownia-project', id);
   if (selectedId) localStorage.setItem(`shortownia-clip-${id}`, selectedId);
+  if (studioMode && !studioSelection.has(selectedId)) selectedId = [...studioSelection][0];
   $('projects').value = id;
   $('projects').title = project.title;
   $('language').value = project.language;
@@ -453,6 +521,9 @@ async function loadProject(id, selected = selectedId, { refresh = false } = {}) 
   if (!keepDraft) renderEditor();
   else if (!visualsDirty) renderVisuals();
   renderExports();
+  if (previewMode && clip()) $('video-title').textContent = clip().title;
+  renderStudio();
+  if (studioMode) await loadStudio();
   setBusy(busy);
 }
 
@@ -529,6 +600,7 @@ async function poll() {
       options.dataset.fingerprint = fingerprint;
     }
     setBusy(state.job.running || uploading);
+    $('studio-progress').textContent = state.job.running ? state.job.message : '';
     if (state.job.running) {
       $('status').textContent = state.job.message + (state.job.percent >= 0 ? ` · ${state.job.percent}%` : '');
       $('progress').hidden = false;
@@ -551,6 +623,10 @@ async function poll() {
         if (job.kind === 'import') followImport = false;
         if (id && (!project || openImport)) await loadProject(id);
         else if (id && id === project?.id) await loadProject(id, selectedId, { refresh: true });
+        if (job.kind === 'studio' && studioMode && clip()) {
+          showSource(clip().start);
+          showLivePreview();
+        }
         if ((job.kind === 'generate' || (job.kind === 'visuals' && job.result?.visuals_added)) &&
             clip()?.id === job.result?.clip_id && renderedPreview) {
           showSource(clip().start);
@@ -573,6 +649,7 @@ async function poll() {
       }
     }
     if (!project && options.value) await loadProject(options.value);
+    if (studioMode) await loadStudio();
   } catch (error) {
     $('status').textContent = 'Utracono połączenie z lokalną aplikacją. Uruchom ponownie skrót Shortownia w przeglądarce.';
   } finally { polling = false; }
@@ -652,6 +729,46 @@ $('source-tab').addEventListener('click', () => { if (previewMode) showSource(pl
 $('render-preview').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-visuals').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
 $('preview-edit').addEventListener('click', () => action(() => startJob('preview', { id: selectedId })));
+$('studio-open').addEventListener('click', () => action(async () => {
+  if (busy || starting || !studioSelection.size) return;
+  await saveClip();
+  studioState = await api(`/api/project/${project.id}/studio`, {clip_ids: [...studioSelection]});
+  studioMode = true;
+  localStorage.setItem('shortownia-studio-project', project.id);
+  if (!studioSelection.has(selectedId)) selectedId = [...studioSelection][0];
+  renderClips(); renderEditor(); renderStudio(); setBusy(busy);
+  showLivePreview();
+  $('studio-input').value = localStorage.getItem(`shortownia-studio-draft-${project.id}`) || '';
+  $('studio-input').focus();
+}));
+$('studio-back').addEventListener('click', () => {
+  studioMode = false;
+  localStorage.removeItem('shortownia-studio-project');
+  renderClips(); renderStudio(); setBusy(busy);
+});
+$('studio-input').addEventListener('input', () => {
+  if (project) localStorage.setItem(`shortownia-studio-draft-${project.id}`, $('studio-input').value);
+});
+$('studio-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  action(async () => {
+    const message = $('studio-input').value.trim();
+    if (!message || busy || starting) return;
+    await startJob('studio', {clip_ids: [...studioSelection],
+      target_ids: $('studio-scope').value === 'all' ? [...studioSelection] : [selectedId], message});
+    $('studio-input').value = '';
+    localStorage.removeItem(`shortownia-studio-draft-${project.id}`);
+    await loadStudio();
+  });
+});
+$('studio-undo').addEventListener('click', () => action(async () => {
+  if (busy || starting) return;
+  studioState = await api(`/api/project/${project.id}/studio`, {undo:true});
+  await loadProject(project.id, selectedId);
+  showLivePreview();
+}));
+$('studio-preview').addEventListener('click', () => action(() => startJob('preview', {id:selectedId})));
+$('studio-export').addEventListener('click', () => action(() => startJob('export', {id:selectedId})));
 $('generate-scene').addEventListener('click', () => action(() => startJob('generate', { id: selectedId })));
 $('plan-visuals').addEventListener('click', () => action(() => startJob('visuals', { id: selectedId })));
 $('add-visual').addEventListener('click', () => action(addManualVisual));

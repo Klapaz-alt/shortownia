@@ -14,6 +14,7 @@
     <span class="local"><i></i>Na Twoim komputerze</span>
     <div class="header-actions">
       <button id="library-button">Biblioteka</button>
+      <button id="studio-open" class="primary" disabled>Przejdź do Studia</button>
       <button id="link-button" class="mutate">Z linku</button>
       <button id="file-button" class="primary mutate">+ Dodaj nagranie</button>
       <button id="quit" class="quiet-button" title="Wyłącz lokalny serwer Shortowni">Zakończ</button>
@@ -37,6 +38,7 @@
       <p id="analysis-hint" class="hint">Dodaj nagranie, aby znaleźć fragmenty warte udostępnienia.</p>
       <div class="list-heading"><h2>Klipy <span id="count"></span></h2><button id="manual" class="small" disabled>+ Własny</button></div>
       <div id="clips" class="clip-list"><p class="hint empty-list">Tutaj pojawią się Twoje klipy.</p></div>
+      <p id="studio-pick-hint" class="hint">Zaznacz pola przy klipach, które chcesz zabrać do Studia.</p>
       <div class="exports" id="exports-section" hidden><h2>Gotowe pliki</h2><div id="exports"></div></div>
     </aside>
 
@@ -60,6 +62,22 @@
       <button id="render-preview" class="small mutate" hidden>Wyrenderuj podgląd zgodny z przeglądarką</button>
     </section>
 
+    <aside id="studio-panel" class="studio-panel panel" hidden aria-labelledby="studio-heading">
+      <div class="library-heading"><h2 id="studio-heading">Studio montażu</h2><button id="studio-back" class="small">Wróć do wyboru</button></div>
+      <p id="studio-selection" class="hint"></p>
+      <p class="hint">Codex · Twoje repozytorium · Render na tym komputerze</p>
+      <div id="studio-messages" class="studio-messages" role="log" aria-live="polite"></div>
+      <p id="studio-progress" class="hint" role="status"></p>
+      <form id="studio-form">
+        <label class="field-label" for="studio-scope">Polecenie dotyczy</label>
+        <select id="studio-scope"><option value="current">Klip w podglądzie</option><option value="all">Wszystkie klipy w Studio</option></select>
+        <label class="field-label" for="studio-input">Opisz montaż</label>
+        <textarea id="studio-input" rows="4" maxlength="8000" placeholder="Np. skróć pierwszy klip o 2 sekundy na początku, ustaw żółte napisy i dodaj przebitkę 3D przy wypowiedzi o cyberataku."></textarea>
+        <div class="visual-actions"><button id="studio-send" class="primary" type="submit">Wyślij do Codex</button><button id="studio-undo" type="button" disabled>Cofnij montaż</button></div>
+      </form>
+      <div class="visual-actions"><button id="studio-preview" class="small">Podgląd montażu</button><button id="studio-export" class="small">Eksportuj ten klip</button></div>
+      <p class="hint">Codex otrzymuje polecenia i tekst wybranych klipów. Historia zostaje w aplikacji. Sceny 3D korzystają z dostępnej biblioteki.</p>
+    </aside>
     <aside class="editor panel">
       <h2>Edycja klipu</h2>
       <div id="editor-empty" class="editor-empty"><span aria-hidden="true">✂</span><p>Wybierz klip z listy lub zaznacz własny fragment.</p></div>

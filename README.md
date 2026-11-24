@@ -30,6 +30,14 @@ Możesz użyć lokalnego Codex CLI do planowania przebitek bez `codex cloud exec
 
 Projekty i modele trafiają domyślnie do `%LOCALAPPDATA%\Shortownia`. Zarządzane pliki źródłowe trafiają do podfolderu `Długie nagrania`, a klipy do podfolderu `exports`. Gdy dodajesz plik z dysku w wersji desktopowej, projekt zachowuje ścieżkę do oryginału.
 
+## Studio montażu
+
+Zaznacz pola przy pasujących klipach i wybierz **Przejdź do Studia**. W Studio widzisz tylko te klipy, podgląd i rozmowę z Codex. Wybierz zakres polecenia: klip w podglądzie albo wszystkie klipy w Studio. Napisz np. „Skróć początek o 2 sekundy i ustaw żółte napisy” lub „Dodaj przebitkę 3D przy wypowiedzi o cyberataku”. Postęp pojawia się nad polem wiadomości. **Podgląd montażu** renderuje zapisane zmiany, a **Cofnij montaż** przywraca klipy sprzed ostatniej operacji.
+
+Studio używa zalogowanego lokalnego Codex CLI i repozytorium wskazanego w `codex-repository.txt`. Polecenia, historia i tekst wybranych klipów trafiają do Codex; wideo i historia na dysku pozostają lokalnie. Nie wymaga rozmowy w aplikacji Codex ani działającego `codex cloud exec`. Nie jest połączeniem z zadaniem Codex Cloud. Historia i wybór klipów zapisują się w folderze `studio` w danych Shortowni, poza repozytorium.
+
+Obsługiwane są zakres klipu, tytuł, kadr, pozycja i styl napisów, poprawki ich tekstu, dynamiczny montaż, dostępne przebitki i generowanie jednej sceny 3D na klip. Studio potrafi też odpowiedzieć na pytanie bez zmiany klipu. Generowanie korzysta z istniejących scenerii, a moment ujęcia wybiera na granicy wypowiedzi. Nowe modele 3D, muzyka, automatyczne usuwanie ciszy i dowolne wielokrotne cięcia wymagają dalszej rozbudowy.
+
 ## Uruchomienie ze źródeł i budowanie
 
 W PowerShell z Pythonem 3.12 x64:

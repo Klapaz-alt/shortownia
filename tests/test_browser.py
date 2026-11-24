@@ -107,6 +107,32 @@ class BrowserTests(unittest.TestCase):
             self.app.thread.join(5)
             self.assertEqual(export.call_args.kwargs["selected"], clip)
 
+    def test_studio_scopes_command_and_restores_persistent_conversation(self):
+        selected = self.project.clips[0]
+        self.project.clips.append(Clip("Nie wybrany", 5000, 10000))
+        self.app.library.save_clips(self.project)
+        url = f"/api/project/{self.project.id}/studio"
+        headers = {"X-Shortownia-Token": self.app.token}
+        plan = {"reply": "Ustawiam żółte napisy", "actions": [{"clip_id": selected.id,
+            "changes": [{"field": "caption_style", "value": '"yellow"'}],
+            "generate_3d": False, "scene_instruction": ""}]}
+        with patch("shortownia.studio.codex_checkout", return_value=("codex", self.app.root)), \
+                patch("shortownia.studio.ask_codex", return_value=plan):
+            status, _, body = self.request("POST", url, json.dumps({"clip_ids": [selected.id],
+                "message": "Żółte napisy"}), headers)
+            self.assertEqual(status, 202, body)
+            self.app.thread.join(5)
+        self.assertFalse(self.app.job["error"], self.app.job)
+        saved = self.app.library.load(self.project.id)
+        self.assertEqual(saved.clips[0].caption_style, "yellow")
+        self.assertEqual(saved.clips[1].caption_style, "classic")
+        status, _, body = self.request("GET", url)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json.loads(body)["messages"]), 2)
+        status, _, body = self.request("POST", url, '{"undo":true}', headers)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.app.library.load(self.project.id).clips[0].caption_style, "classic")
+
     def test_generated_scene_persists_for_selected_clip_and_can_change_mode(self):
         clip, other = self.project.clips[0], Clip("Drugi klip", 0, 8000)
         self.project.clips.append(other)

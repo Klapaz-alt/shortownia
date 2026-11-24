@@ -20,6 +20,7 @@ from .assets import Assets
 from .cloudflare import Cloudflare
 from .core import AppError, Cancelled, Clip, Library, Work, data_directory
 from .generation import generate_scene
+from . import studio
 from .media import CAPTION_STYLES, caption_groups, captions_for, export_clips, inspect_video, render
 from .motion import GENERATED_DIRECTORY
 from .visuals import validate_visuals
@@ -196,6 +197,10 @@ class Handler(BaseHTTPRequestHandler):
                     entry["filename"] = source.name
                     entry["source_exists"] = source.is_file()
                 self.reply(200, {"folder": str(app.assets.recordings), "recordings": entries})
+            elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/studio", path):
+                with app.guard:
+                    app.project(match[1])
+                    self.reply(200, studio.public(app, match[1]))
             elif path.startswith("/api/project/"):
                 with app.guard:
                     self.reply(200, app.describe(app.project(path.rsplit("/", 1)[1])))
@@ -313,12 +318,33 @@ class Handler(BaseHTTPRequestHandler):
                                                       commit_guard=app.guard, cloudflare=provider)
                         return result
                     app.start("import", "", import_link)
-                elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/(clips|save|analyze|visuals|generate|preview|export)", route):
+                elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/(studio|clips|save|analyze|visuals|generate|preview|export)", route):
                     action = match[2]
                     if action not in ("clips", "save"):
                         app.idle()
                     project = app.project(match[1])
-                    if action == "clips":
+                    if action == "studio":
+                        if data.get("undo") is True:
+                            studio.undo(app, project)
+                            self.reply(200, studio.public(app, project.id))
+                            return
+                        ids = data.get("clip_ids")
+                        studio.selection(app, project, ids)
+                        message = data.get("message", "")
+                        if not isinstance(message, str) or len(message) > 8000:
+                            raise AppError("Polecenie może mieć do 8000 znaków.")
+                        if message.strip():
+                            targets = data.get("target_ids", ids)
+                            if not isinstance(targets, list) or not targets or not set(targets) <= set(ids):
+                                raise AppError("Polecenie musi dotyczyć klipów w Studio.")
+                            if studio.codex_checkout(app.root) is None:
+                                raise AppError("Studio wymaga zalogowanego Codex CLI i pliku codex-repository.txt.")
+                            app.start("studio", project.id, lambda work: studio.execute(
+                                app, project.id, targets, message.strip(), work, self.update_clip))
+                        else:
+                            self.reply(200, studio.public(app, project.id))
+                            return
+                    elif action == "clips":
                         start = int(data.get("start", 0))
                         start = max(0, min(start, project.duration - 100))
                         if project.duration < 100:
@@ -329,6 +355,8 @@ class Handler(BaseHTTPRequestHandler):
                         self.reply(200, {"clip_id": clip.id})
                         return
                     if action == "save":
+                        if app.job["running"] and app.job["kind"] == "studio":
+                            raise AppError("Poczekaj na zakończenie montażu w Studio.")
                         clip = self.clip(project, data.get("id"))
                         self.update_clip(clip, data, project.duration)
                         app.library.save_clips(project)
