@@ -229,6 +229,7 @@ function renderClips() {
       if (starting || !online || selectedId === item.id) return;
       await saveClip();
       selectedId = item.id;
+      localStorage.setItem(`shortownia-clip-${project.id}`, selectedId);
       renderClips();
       renderEditor();
       if (previewMode && !sourceError) showLivePreview();
@@ -434,8 +435,11 @@ async function loadProject(id, selected = selectedId, { refresh = false } = {}) 
   const keepDraft = refresh && dirty && updated.clips.some((item) => item.id === selectedId);
   project = updated;
   if (refresh) selected = selectedId;
-  selectedId = project.clips.some((item) => item.id === selected) ? selected : project.clips[0]?.id;
+  const remembered = localStorage.getItem(`shortownia-clip-${id}`);
+  selectedId = project.clips.some((item) => item.id === selected) ? selected :
+    project.clips.some((item) => item.id === remembered) ? remembered : project.clips[0]?.id;
   localStorage.setItem('shortownia-project', id);
+  if (selectedId) localStorage.setItem(`shortownia-clip-${id}`, selectedId);
   $('projects').value = id;
   $('projects').title = project.title;
   $('language').value = project.language;
