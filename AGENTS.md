@@ -5,6 +5,15 @@
 - Podgląd i eksport korzystają z tej samej ścieżki renderowania w `shortownia/media.py`. Ruchome sceny Manim są w `shortownia/motion_scenes.py`.
 - Do repozytorium trafiają źródła i testy. Trzymaj nagrania, bazy projektów, modele, klucze i wyniki renderów lokalnie.
 
+## Styl przebitek
+
+- Wzorcem wizualnym jest zaakceptowana przez użytkownika scena 3D z klipu o ataku na meksykański rząd: `cinema/render-hackers.mjs` i `cinema/workstation-scene.mjs`.
+- Nowe przebitki mają przedstawiać przestrzenne sceny 3D: konkretne postacie, przedmioty i otoczenie, z ruchem wynikającym z omawianej czynności, oświetleniem i łagodnym ruchem kamery. Kieruj się szczegółami w `cinema/README.md`.
+- Dobieraj treść sceny do wypowiedzi. Wzorzec określa styl, a scena hakerów pasuje do tematów komputerowych i cyberataków.
+- Preferuj krótkie pełnoekranowe ujęcia. Używaj nakładki, gdy potrzebny jest jednoczesny widok rozmówcy. Zachowuj oryginalny głos i płynne wejście oraz wyjście.
+- Statyczne plansze, karty z tekstem i schematy wymagają konkretnej potrzeby objaśnienia lub prośby użytkownika. Domyślną przebitką jest ruchoma scena 3D.
+- Planowanie i renderowanie przebitek odbywa się dopiero po wybraniu klipu do dalszej obróbki.
+
 <!-- BEGIN agents-video-editing-skills (managed) -->
 ## Video editing skills
 
