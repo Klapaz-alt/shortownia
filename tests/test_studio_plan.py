@@ -1,10 +1,32 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from shortownia.core import AppError, Clip, Cue, Visual
-from shortownia.studio_plan import build_plan, local_plan
+from shortownia.core import AppError, Clip, Cue, Project, Transcript, Visual
+from shortownia.studio_plan import build_plan, local_plan, propose
 
 
 class StudioPicturePlanTests(unittest.TestCase):
+    def test_codex_keeps_usable_shots_when_generated_slots_are_exhausted(self):
+        clip = Clip("Rozmowa", 0, 12000)
+        project = Project("Film", "synthetic.mp4", 12000, True, transcript=Transcript("pl", [
+            Cue(1000, 2300, "Panorama miasta"), Cue(4000, 5300, "Metafora z obiektami"),
+            Cue(7000, 8500, "Udział wyniósł 32%."),
+        ], []))
+        shots = [{"cue": i, "duration_ms": 1800, "kind": kind, "what": kind, "why": "Kontekst"}
+                 for i, kind in enumerate(("city", "objects", "headline"))]
+        app = SimpleNamespace(assets=object())
+        with patch("shortownia.studio_plan.ask_codex", return_value={"shots": shots}) as ask:
+            plan = propose(app, project, clip, None)
+            self.assertEqual([row["kind"] for row in plan["rows"] if row["mode"] != "speaker"], ["city", "headline"])
+            generated = Visual(3500, 5200, "fullscreen", "generated", "Moja scena", asset_id="a" * 32)
+            clip.visuals = [generated]
+            plan = propose(app, project, clip, None)
+            allowed = ask.call_args.kwargs["schema"]["properties"]["shots"]["items"]["properties"]["kind"]["enum"]
+            self.assertEqual(set(allowed), {"hackers", "datacenter", "headline"})
+            self.assertEqual([row["kind"] for row in plan["rows"] if row["mode"] != "speaker"], ["headline"])
+            self.assertEqual(clip.visuals, [generated])
+
     def test_local_plan_marks_a_cutaway_overlay_and_uncovered_spans(self):
         clip = Clip("Rozmowa", 10000, 30000)
         rows = [Cue(0, 2300, "Chcę wyjaśnić, co zaszło."),
