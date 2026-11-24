@@ -26,15 +26,9 @@ let studioMode = false;
 let studioState = null;
 let studioSelection = new Set();
 
-// The order and the scene library are independent of the clip-specific timings.
-const studioScenes = [
-  {match: /cyberatak|haker|włam\S*\s+(?:do|na)\s+\S*|atak\S*.{0,35}(?:serwer|informatycz|ministerstw)/iu,
-    title: 'Osoby przy komputerach', shot: 'Postacie pracują przy monitorach. Kamera płynnie zbliża się do stanowiska.'},
-  {match: /serwer|centr(?:um|a) danych|przesył\S*\s+danych|infrastruktur\S+\s+(?:ai|chmur)/iu,
-    title: 'Centrum danych', shot: 'Kamera przesuwa się między szafami serwerowymi, a lampki na urządzeniach zmieniają się w rytmie ujęcia.'},
-  {match: /ulic|panoram|wieżow|metropol|(?:w|na) (?:centrum|obrzeżach) miasta/iu,
-    title: 'Panorama miasta', shot: 'Szerokie ujęcie miasta z łagodnym przesunięciem kamery nad zabudową.'},
-];
+const pictureModes = {speaker: 'Rozmówca', fullscreen: 'Przebitka 3D', overlay: 'Nakładka'};
+const pictureKinds = {hackers: 'Filmowa wstawka: hakerzy', datacenter: 'Filmowa wstawka: centrum danych',
+  city: 'Panorama miasta', objects: 'Ruchome obiekty 3D', headline: 'Etykieta z wypowiedzi'};
 
 function time(ms, precise = false) {
   const seconds = Math.floor(ms / 1000);
@@ -110,7 +104,8 @@ function setBusy(value) {
   $('studio-open').textContent = studioMode ? 'Wróć do klipów' : `Przejdź do Studia${studioSelection.size ? ` (${studioSelection.size})` : ''}`;
   $('studio-send').disabled = blocked || !studioState?.codex_available || !clip();
   $('studio-input').disabled = blocked;
-  $('studio-idea-list').querySelectorAll('button').forEach((button) => { button.disabled = blocked; });
+  $('studio-plan-generate').disabled = blocked || !studioState?.codex_available || !clip()?.cues.some((cue) => cue.text.trim());
+  $('studio-idea-list').querySelectorAll('[data-draft]').forEach((button) => { button.disabled = blocked; });
   $('studio-undo').disabled = blocked || !studioState?.can_undo;
   $('studio-preview').disabled = $('studio-export').disabled = blocked || !exists || !clip();
   document.querySelectorAll('.studio-pick').forEach((element) => { element.disabled = blocked; });
@@ -162,102 +157,86 @@ function syncStudioDraft(selected) {
   $('studio-scope').value = 'current';
 }
 
-function studioIdeas(selected) {
-  const cues = (selected.cues || []).filter((cue) => cue.text.trim());
-  if (!cues.length) return [];
-  const first = cues[0];
-  const last = cues.reduce((latest, cue) => cue.end >= latest.end ? cue : latest);
-  const duration = selected.end - selected.start;
-  const seconds = (ms) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
-  const quote = (cue) => {
-    const text = cue.text.trim().replace(/\s+/g, ' ');
-    return `„${text.length > 115 ? `${text.slice(0, 112)}…` : text}”`;
-  };
-  const card = (stage, title, cue, edit) => ({stage, title, cue: `${seconds(cue.start)} · ${quote(cue)}`, edit});
-  const intro = first.start >= 700
-    ? card('Początek', 'Szybsze wejście w wypowiedź', first,
-      `Skróć klip od początku o ${seconds(first.start - 200)}. Zostaw około 0,2 s przed słowami ${quote(first)}.`)
-    : card('Początek', 'Pierwsze zdanie jako otwarcie', first,
-      `Zacznij od wypowiedzi ${quote(first)} i zachowaj ją w całości. ${selected.captions ? 'Zachowaj obecne napisy.' : 'Włącz napisy od pierwszej wypowiedzi.'}`);
-
-  const ideas = [intro];
-  if (selected.visuals.length < 4 && !selected.visuals.some((visual) => visual.kind === 'generated')) {
-    for (const cue of cues) {
-      const start = selected.start + cue.start;
-      const end = start + Math.min(3000, duration - cue.start);
-      if (end - start < 1300 || selected.visuals.some((visual) => visual.start < end && start < visual.end)) continue;
-      const scene = studioScenes.find(({match}) => match.test(cue.text));
-      if (!scene) continue;
-      ideas.push(card('Rozwinięcie', scene.title, cue,
-        `Dodaj pełnoekranową przebitkę 3D przy ${seconds(cue.start)} od początku klipu, przy słowach ${quote(cue)}. ${scene.shot} Zachowaj głos i płynny powrót do rozmówcy.`));
-      break;
-    }
+function addStudioDraft(text) {
+  const input = $('studio-input');
+  const draft = input.value.trim();
+  if (!draft.includes(text)) {
+    const next = draft ? `${draft}\n\n${text}` : text;
+    if (next.length > input.maxLength) return notify('Skróć polecenie przed dodaniem propozycji.');
+    input.value = next;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
   }
-  if (ideas.length === 1 && !selected.dynamic && cues.length >= 2) {
-    const emphasis = cues.slice(1).reduce((best, cue) => cue.text.length > best.text.length ? cue : best);
-    ideas.push(card('Rozwinięcie', 'Rytm rozmowy', emphasis,
-      `Włącz dynamiczny montaż dla tego klipu. Zachowaj w całości wypowiedź ${quote(emphasis)} i istniejące animacje.`));
-  }
-
-  const outro = duration - last.end >= 700
-    ? card('Zakończenie', 'Koniec tuż po ostatnim zdaniu', last,
-      `Ustaw koniec klipu na ${seconds(last.end + 200)} od jego obecnego początku. Zostaw około 0,2 s po wypowiedzi ${quote(last)}.`)
-    : card('Zakończenie', 'Puenta na głosie rozmówcy', last,
-      `Zostaw wypowiedź ${quote(last)} w całości na końcu klipu. Zachowaj głos i przy doborze przebitki wróć do rozmówcy na to zdanie.`);
-  return [...ideas, outro];
+  $('studio-scope').value = 'current';
+  input.focus();
 }
 
 function renderStudioIdeas(selected) {
   const list = $('studio-idea-list');
-  const ideas = selected ? studioIdeas(selected) : [];
-  const fingerprint = JSON.stringify([selected?.id, ideas]);
+  const plan = selected && studioState?.picture_plan?.clip_id === selected.id ? studioState.picture_plan : null;
+  const fingerprint = JSON.stringify([selected?.id, plan]);
   if (list.dataset.fingerprint === fingerprint) return;
   list.dataset.fingerprint = fingerprint;
   list.replaceChildren();
-  if (!ideas.length) {
+  $('studio-plan-source').textContent = plan?.rows.length ? (plan.from_codex ? 'Plan Codex' : 'Plan lokalny') : '';
+  if (!plan?.rows.length) {
     const empty = document.createElement('p');
     empty.className = 'hint';
-    empty.textContent = 'Propozycje pojawią się po zapisaniu transkrypcji tego klipu.';
+    empty.textContent = plan ? 'Plan pojawi się po zapisaniu transkrypcji klipu.' : 'Wczytywanie planu…';
     list.append(empty);
     return;
   }
-  for (const idea of ideas) {
+  for (const idea of plan.rows) {
     const item = document.createElement('details');
     item.className = 'studio-idea';
     item.name = 'studio-idea';
     const summary = document.createElement('summary');
-    summary.textContent = `${idea.stage} · ${idea.title}`;
+    const range = `${time(idea.start, true).replace(/^00:/, '')}–${time(idea.end, true).replace(/^00:/, '')}`;
+    summary.textContent = `${range} · ${pictureModes[idea.mode]}`;
     const cue = document.createElement('p');
     cue.className = 'hint';
-    cue.textContent = idea.cue;
-    const edit = document.createElement('p');
-    edit.className = 'hint';
-    edit.textContent = idea.edit;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'small';
-    button.textContent = 'Dodaj do polecenia';
-    button.disabled = busy || starting;
-    button.addEventListener('click', () => {
-      const input = $('studio-input');
-      const draft = input.value.trim();
-      if (!draft.includes(idea.edit)) {
-        const next = draft ? `${draft}\n\n${idea.edit}` : idea.edit;
-        if (next.length > input.maxLength) return notify('Skróć polecenie przed dodaniem propozycji.');
-        input.value = next;
-        input.dispatchEvent(new Event('input', {bubbles:true}));
-      }
-      $('studio-scope').value = 'current';
-      input.focus();
-    });
-    item.append(summary, cue, edit, button);
+    cue.textContent = idea.quote ? `„${idea.quote}”` : '';
+    cue.hidden = !idea.quote;
+    const image = document.createElement('p');
+    image.textContent = idea.what;
+    const reason = document.createElement('p');
+    reason.className = 'hint';
+    reason.textContent = idea.why;
+    const controls = document.createElement('div');
+    controls.className = 'visual-actions';
+    if (project.source_exists) {
+      const seek = document.createElement('button');
+      seek.type = 'button';
+      seek.className = 'small';
+      seek.textContent = 'Przejdź do momentu';
+      seek.addEventListener('click', () => {
+        video.pause();
+        video.currentTime = ((renderedPreview ? 0 : selected.start) + idea.start) / 1000;
+      });
+      controls.append(seek);
+    }
+    if (idea.mode !== 'speaker') {
+      const use = document.createElement('button');
+      use.type = 'button';
+      use.className = 'small';
+      use.dataset.draft = '';
+      use.disabled = busy || starting;
+      use.textContent = 'Dodaj do polecenia';
+      use.addEventListener('click', () => addStudioDraft(
+        `Dodaj ${pictureModes[idea.mode].toLowerCase()} (${pictureKinds[idea.kind]}) w ${range} od początku klipu, przy słowach „${idea.quote}”. Pokaż: ${idea.what}. Zachowaj głos; nie dodawaj innych ujęć.`));
+      controls.append(use);
+    }
+    item.append(summary, cue, image, reason, controls);
     list.append(item);
   }
 }
 
 async function loadStudio() {
   if (!project) return;
-  studioState = await api(`/api/project/${project.id}/studio`);
+  const id = project.id;
+  const active = selectedId;
+  const state = await api(`/api/project/${id}/studio${active ? `?clip=${encodeURIComponent(active)}` : ''}`);
+  if (project?.id !== id || selectedId !== active || !studioMode) return;
+  studioState = state;
   renderStudio();
   setBusy(busy);
 }
@@ -416,7 +395,10 @@ function renderClips() {
       if (previewMode && !sourceError) showLivePreview();
       else showSource(item.start);
       setBusy(busy);
-      if (studioMode) renderStudio();
+      if (studioMode) {
+        renderStudio();
+        await loadStudio();
+      }
     }));
     row.append(check, button);
     list.append(row);
@@ -737,6 +719,7 @@ async function poll() {
         $('status').textContent = job.error || (
           job.kind === 'export' && job.result ? `Eksport zakończony · Pliki: ${job.result.count}` :
           job.kind === 'generate' && job.result ? 'Przebitka 3D zapisana. Wybierz Podgląd montażu.' :
+          job.kind === 'studio-plan' && job.result ? 'Plan obrazu jest gotowy.' :
           job.kind === 'visuals' && job.result ? (job.result.visuals_added
             ? `Dodane animacje: ${job.result.visuals_added}` : 'Brak nowych propozycji animacji dla tego klipu.') :
           typeof job.result?.count === 'number' ? `Nowe propozycje klipów: ${job.result.count}` : job.message);
@@ -872,9 +855,10 @@ $('studio-open').addEventListener('click', () => action(async () => {
   if (!studioSelection.has(selectedId)) selectedId = [...studioSelection][0];
   renderClips(); renderEditor(); renderStudio(); setBusy(busy);
   showLivePreview();
-  $('studio-input').focus();
+  await loadStudio();
 }));
 $('studio-back').addEventListener('click', leaveStudio);
+$('studio-plan-generate').addEventListener('click', () => action(() => startJob('studio-plan', {id:selectedId})));
 $('studio-input').addEventListener('input', () => {
   const input = $('studio-input');
   if (input.dataset.draftKey) localStorage.setItem(input.dataset.draftKey, input.value);

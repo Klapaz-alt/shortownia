@@ -183,7 +183,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
             app = self.server.app
-            path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+            url = urllib.parse.urlsplit(self.path)
+            path = urllib.parse.unquote(url.path)
             if path == "/api/state":
                 with app.guard:
                     self.reply(200, {"token": app.token, "instance": app.instance,
@@ -199,8 +200,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, {"folder": str(app.assets.recordings), "recordings": entries})
             elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/studio", path):
                 with app.guard:
-                    app.project(match[1])
-                    self.reply(200, studio.public(app, match[1]))
+                    project = app.project(match[1])
+                    clip_id = urllib.parse.parse_qs(url.query).get("clip", [None])[0]
+                    clip = self.clip(project, clip_id) if clip_id else None
+                    self.reply(200, studio.public(app, project.id, project=project, clip=clip))
             elif path.startswith("/api/project/"):
                 with app.guard:
                     self.reply(200, app.describe(app.project(path.rsplit("/", 1)[1])))
@@ -318,12 +321,19 @@ class Handler(BaseHTTPRequestHandler):
                                                       commit_guard=app.guard, cloudflare=provider)
                         return result
                     app.start("import", "", import_link)
-                elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/(studio|clips|save|analyze|visuals|generate|preview|export)", route):
+                elif match := re.fullmatch(r"/api/project/([a-f0-9]{32})/(studio|studio-plan|clips|save|analyze|visuals|generate|preview|export)", route):
                     action = match[2]
                     if action not in ("clips", "save"):
                         app.idle()
                     project = app.project(match[1])
-                    if action == "studio":
+                    if action == "studio-plan":
+                        clip = self.clip(project, data.get("id"))
+                        if clip.id not in studio.load(app, project.id)["clip_ids"]:
+                            raise AppError("Wybierz klip w Studio.")
+                        if studio.codex_checkout(app.root) is None:
+                            raise AppError("Plan Codex wymaga zalogowanego Codex CLI i podłączonego repozytorium.")
+                        app.start("studio-plan", project.id, lambda work: studio.plan_picture(app, project, clip, work))
+                    elif action == "studio":
                         if data.get("undo") is True:
                             studio.undo(app, project)
                             self.reply(200, studio.public(app, project.id))

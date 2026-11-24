@@ -7,6 +7,7 @@ from dataclasses import asdict
 from .core import AppError, Cancelled
 from .generation import ask_codex, codex_checkout, generate_scene
 from .media import captions_for
+from . import studio_plan
 
 
 FIELDS = ["title", "start", "end", "framing", "horizontal", "captions", "caption_style",
@@ -67,10 +68,31 @@ def save(app, project_id, state):
     temporary.replace(path)
 
 
-def public(app, project_id):
+def public(app, project_id, *, project=None, clip=None):
     state = load(app, project_id)
-    return {"clip_ids": state["clip_ids"], "messages": state["messages"],
-            "can_undo": bool(state["undo"]), "codex_available": codex_checkout(app.root) is not None}
+    result = {"clip_ids": state["clip_ids"], "messages": state["messages"],
+              "can_undo": bool(state["undo"]), "codex_available": codex_checkout(app.root) is not None}
+    if clip is not None:
+        rows = studio_plan.rows_for(clip, project)
+        cached = state.get("picture_plans", {}).get(clip.id)
+        codex_plan = cached is not None and cached["fingerprint"] == studio_plan.fingerprint(clip, rows)
+        result["picture_plan"] = {"clip_id": clip.id, "from_codex": codex_plan,
+                                  "rows": cached["rows"] if codex_plan else studio_plan.local_plan(clip, rows)}
+    return result
+
+
+def plan_picture(app, project, clip, work):
+    plan = studio_plan.propose(app, project, clip, work)
+    with app.guard:
+        work.check()
+        latest = app.project(project.id)
+        selected = next((item for item in latest.clips if item.id == clip.id), None)
+        if selected is None or studio_plan.fingerprint(selected, studio_plan.rows_for(selected, latest)) != plan["fingerprint"]:
+            raise AppError("Klip zmienił się w trakcie analizy. Przygotuj jego plan ponownie.")
+        state = load(app, project.id)
+        state.setdefault("picture_plans", {})[clip.id] = plan
+        save(app, project.id, state)
+    return {"clip_id": clip.id}
 
 
 def selection(app, project, ids):

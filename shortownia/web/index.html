@@ -68,7 +68,11 @@
       <p id="studio-selection" class="hint"></p>
       <p class="hint">Codex · Twoje repozytorium · Render na tym komputerze</p>
       <details id="studio-ideas" class="studio-ideas" open>
-        <summary>Propozycje dla klipu</summary>
+        <summary>Plan obrazu według czasu</summary>
+        <div class="visual-actions studio-plan-actions">
+          <button id="studio-plan-generate" type="button" class="small" disabled>Przeanalizuj z Codex</button>
+          <span id="studio-plan-source" class="hint"></span>
+        </div>
         <div id="studio-idea-list"></div>
       </details>
       <div id="studio-messages" class="studio-messages" role="log" aria-live="polite"></div>
