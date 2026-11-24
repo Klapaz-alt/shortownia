@@ -27,6 +27,20 @@ body.in-studio #studio-pick-hint, body.in-studio label[for="projects"] { display
 .studio-idea { margin-top:8px; padding:8px 0 0; border-top:1px solid var(--line); }
 .studio-idea .hint { margin:6px 0; overflow-wrap:anywhere; }
 .studio-idea button { max-width:100%; white-space:normal; }
+.studio-shot-prompt { margin-top:10px; }
+.studio-shot-prompt textarea {
+  display:block;
+  width:100%;
+  margin-top:8px;
+  padding:10px;
+  font:inherit;
+  line-height:1.45;
+  background:var(--input);
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:8px;
+  resize:vertical
+}
 #studio-form { display:flex; flex-direction:column; gap:8px; }
 #studio-input { font:inherit; background:var(--input); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:12px; width:100%; resize:vertical; }
 .studio-panel .visual-actions { flex-wrap:wrap; }

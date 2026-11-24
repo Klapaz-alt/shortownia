@@ -49,3 +49,15 @@ class StudioPicturePlanTests(unittest.TestCase):
         for cue in range(2):
             with self.subTest(cue=cue), self.assertRaises(AppError):
                 build_plan(clip, rows, [{**shot, "cue": cue}])
+
+    def test_model_direction_survives_in_the_timed_shot(self):
+        clip = Clip("Rozmowa", 10000, 20000)
+        rows = [Cue(2300, 4300, "Wjeżdżamy w zabudowę miasta.")]
+        direction = {"composition": "Ulica w osi kadru i zabudowa po bokach.", "action": "Światła przesuwają się w głąb ulicy.",
+                     "camera": "Przesunięcie od czoła budynku do osi ulicy.", "lighting": "Okna świecą ciepło na chłodnym tle.",
+                     "transition": "Wejdź na słowie wjeżdżamy i wróć w trakcie ruchu świateł."}
+        shot = {"cue": 0, "duration_ms": 2100, "kind": "city", "what": "Przejazd przez miasto", "why": "Kontekst",
+                "direction": direction}
+        row = build_plan(clip, rows, [shot])[1]
+        self.assertEqual((row["start"], row["end"], row["quote"]), (2300, 4400, rows[0].text))
+        self.assertEqual(row["direction"], direction)

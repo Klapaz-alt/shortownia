@@ -29,6 +29,10 @@ let studioSelection = new Set();
 const pictureModes = {speaker: 'Rozmówca', fullscreen: 'Przebitka 3D', overlay: 'Nakładka'};
 const pictureKinds = {hackers: 'Filmowa wstawka: hakerzy', datacenter: 'Filmowa wstawka: centrum danych',
   city: 'Panorama miasta', objects: 'Ruchome obiekty 3D', headline: 'Etykieta z wypowiedzi'};
+const pictureDirectionLabels = {
+  composition: 'Kadr i sceneria', action: 'Akcja na ekranie', camera: 'Kamera',
+  lighting: 'Światło i kolor', transition: 'Wejście i wyjście',
+};
 
 function time(ms, precise = false) {
   const seconds = Math.floor(ms / 1000);
@@ -170,6 +174,64 @@ function addStudioDraft(text) {
   input.focus();
 }
 
+function picturePrompt(idea, selected, range) {
+  const fileRange = `${time(selected.start + idea.start, true)}–${time(selected.start + idea.end, true)}`;
+  const duration = ((idea.end - idea.start) / 1000).toFixed(3);
+  const text = [
+    `Przygotuj ${idea.mode === 'overlay' ? 'nakładkę' : 'pełnoekranową przebitkę 3D'} do pionowego klipu 9:16.`,
+    `Czas w klipie: ${range} (${duration} s). Czas w nagraniu: ${fileRange}.`,
+    `Sygnał z wypowiedzi: „${idea.quote}”.`,
+    `${idea.mode === 'overlay' ? 'Dokładny tekst nakładki' : 'Co pokazać'}: ${idea.what}`,
+    ...Object.entries(pictureDirectionLabels).filter(([key]) => idea.direction?.[key])
+      .map(([key, label]) => `${label}: ${idea.direction[key]}`),
+    `Cel ujęcia: ${idea.why}`,
+    'Zachowaj głos rozmówcy i istniejące napisy. Umieść ujęcie tylko w podanym przedziale.',
+  ];
+  return text.join('\n');
+}
+
+function renderPicturePrompt(idea, selected, range, controls) {
+  const prompt = picturePrompt(idea, selected, range);
+  const details = document.createElement('details');
+  details.className = 'studio-shot-prompt';
+  const heading = document.createElement('summary');
+  heading.textContent = 'Prompt do ujęcia';
+  const field = document.createElement('textarea');
+  field.rows = 8;
+  field.readOnly = true;
+  field.setAttribute('aria-label', 'Prompt do ujęcia');
+  field.value = prompt;
+  details.append(heading, field);
+
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'small';
+  copy.textContent = 'Kopiuj prompt';
+  copy.addEventListener('click', () => action(async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      copy.textContent = 'Skopiowano';
+    } catch {
+      details.open = true;
+      field.select();
+      notify('Użyj Ctrl+C, aby skopiować zaznaczony prompt.');
+    }
+  }));
+
+  const use = document.createElement('button');
+  use.type = 'button';
+  use.className = 'small';
+  use.dataset.draft = '';
+  use.disabled = busy || starting;
+  use.textContent = 'Dodaj do polecenia';
+  const implementation = ['hackers', 'datacenter'].includes(idea.kind)
+    ? `Użyj gotowej wstawki „${pictureKinds[idea.kind]}”. Jej kadr, ruch i oświetlenie pochodzą z biblioteki.`
+    : `Użyj dostępnego wariantu „${pictureKinds[idea.kind]}” i jego obsługiwanych ustawień.`;
+  use.addEventListener('click', () => addStudioDraft(`${implementation}\n${prompt}`));
+  controls.append(copy, use);
+  return details;
+}
+
 function renderStudioIdeas(selected) {
   const list = $('studio-idea-list');
   const plan = selected && studioState?.picture_plan?.clip_id === selected.id ? studioState.picture_plan : null;
@@ -214,18 +276,8 @@ function renderStudioIdeas(selected) {
       });
       controls.append(seek);
     }
-    if (idea.mode !== 'speaker') {
-      const use = document.createElement('button');
-      use.type = 'button';
-      use.className = 'small';
-      use.dataset.draft = '';
-      use.disabled = busy || starting;
-      use.textContent = 'Dodaj do polecenia';
-      use.addEventListener('click', () => addStudioDraft(
-        `Dodaj ${pictureModes[idea.mode].toLowerCase()} (${pictureKinds[idea.kind]}) w ${range} od początku klipu, przy słowach „${idea.quote}”. Pokaż: ${idea.what}. Zachowaj głos; nie dodawaj innych ujęć.`));
-      controls.append(use);
-    }
     item.append(summary, cue, image, reason, controls);
+    if (idea.mode !== 'speaker') item.append(renderPicturePrompt(idea, selected, range, controls));
     list.append(item);
   }
 }
